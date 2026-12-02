@@ -20,7 +20,7 @@ Folders are created when the first file needs them.
 - `src/Setup/`: the entry points that start the program: stdio, HTTP (`INVESTMENT_MCP_TRANSPORT=http`), `init` and `health`; `src/main.ts` calls them. They never import an adapter.
 - `src/Testing/`: test doubles and fixtures; only tests import it.
 - `src/types/`: ambient declarations (`*.d.ts`).
-- `site/`: the GitHub Pages landing page, served at `better-investment-mcp.guilherr.me`. `.github/workflows/pages.yml` publishes it on every push to `main` that touches it. Not part of the npm package.
+- `site/`: the GitHub Pages landing page, served at `better-investment-mcp.guilherr.me`. The `Release` workflow publishes it, from the tag of each release (`pages` job, ADR 0047); a push that only changes `site/` does not publish it. Not part of the npm package.
 - `design/`: the brand kit (logo, web icons, deck, guidelines); see `design/README.md`. Not part of the npm package.
 - `scripts/`: the harness (lint, checks, package smoke test, source drift check).
 - `integration/`: the integration tests, the ones that reach a real service or a real process (`pnpm test:integration`).

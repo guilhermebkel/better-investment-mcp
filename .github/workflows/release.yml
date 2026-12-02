@@ -1,7 +1,8 @@
 name: Release
 
 # Why: a release is started by hand on main, so the version number is chosen by a person and the tag, the package,
-# the image and the GitHub Release all come from one commit. Same shape as better-caprover-mcp (ADR 0001).
+# the image, the GitHub Release and the landing page all come from one commit. Same shape as better-caprover-mcp (ADR 0001).
+# The landing page in site/ is published only by this workflow, never on a push (ADR 0047).
 on:
   workflow_dispatch:
     inputs:
@@ -67,7 +68,6 @@ jobs:
     permissions:
       contents: write
       id-token: write
-      actions: write
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -138,11 +138,6 @@ jobs:
           else
             gh release create "v$VERSION" --title "v$VERSION" --generate-notes --verify-tag
           fi
-      # Why: a push made with the workflow token does not start other workflows, so the landing page is published on purpose.
-      - name: Publish the landing page with the new version
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run pages.yml --ref main
 
   image:
     needs: release
@@ -175,3 +170,31 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+  # Why: the landing page shows the version of the release, so it is built from the tag the release pushed (the same commit as the package), not from the branch.
+  pages:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v${{ needs.release.outputs.version }}
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      # Why: deploy-pages lists the artifacts right after the upload and sometimes sees none ("Found 0 artifact(s)"); a short wait lets the list catch up.
+      - run: sleep 10
+      - id: deployment
+        uses: actions/deploy-pages@v4
