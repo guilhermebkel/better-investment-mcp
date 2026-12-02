@@ -28,6 +28,7 @@ jobs:
   deploy:
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.action == 'deploy')
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
@@ -55,7 +56,7 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # Why: the same Dockerfile and platform as the release image; only the tag differs, so the branch's image is the one a release would build.
+      # Why: the same Dockerfile and platform as the release image (linux/amd64); only the tag differs, so the branch's image is the one a release would build.
       - uses: docker/build-push-action@v6
         with:
           context: .
@@ -70,6 +71,7 @@ jobs:
     needs: deploy
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       pull-requests: write
@@ -103,6 +105,7 @@ jobs:
   remove:
     if: (github.event_name == 'delete' && github.event.ref_type == 'branch') || (github.event_name == 'workflow_dispatch' && inputs.action == 'delete')
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       packages: write
     env:
