@@ -4,8 +4,8 @@ import { applySiteVersion, applySitemapDate, formatLongDate } from "./site-versi
 
 const NOW = new Date("2026-12-03T10:00:00Z");
 const HTML = [
-  "<p>MIT license. Version 0.0.0, page updated <time datetime=\"2026-10-31\">October 31, 2026</time>.</p>",
-  "\"softwareVersion\": \"0.0.0\",",
+  "<p>MIT license. Version 0.1.0, page updated <time datetime=\"2026-10-31\">October 31, 2026</time>.</p>",
+  "\"softwareVersion\": \"0.1.0\",",
   "\"dateModified\": \"2026-10-31\"",
 ].join("\n");
 
@@ -18,6 +18,14 @@ describe("applySiteVersion()", () => {
       "\"softwareVersion\": \"0.2.0\",",
       "\"dateModified\": \"2026-12-03\"",
     ].join("\n"));
+  });
+
+  it("keeps the spacing of minified structured data", () => {
+    const minified = "<p>Version 0.1.0, page updated <time datetime=\"2026-10-31\">October 31, 2026</time>.</p>{\"softwareVersion\":\"0.1.0\",\"dateModified\":\"2026-10-31\"}";
+
+    const updated = applySiteVersion(minified, "0.2.0", NOW);
+
+    expect(updated).toContain("{\"softwareVersion\":\"0.2.0\",\"dateModified\":\"2026-12-03\"}");
   });
 
   it("fails loudly when the page lost the footer", () => {

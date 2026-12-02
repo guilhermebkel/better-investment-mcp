@@ -5,8 +5,8 @@ const SITE_PATH = "site/index.html";
 const SITEMAP_PATH = "site/sitemap.xml";
 const ISO_DATE_LENGTH = 10;
 const FOOTER = /Version [^,<]*, page updated <time datetime="[^"]*">[^<]*<\/time>/;
-const SOFTWARE_VERSION = /"softwareVersion": "[^"]*"/;
-const DATE_MODIFIED = /"dateModified": "[^"]*"/;
+const SOFTWARE_VERSION = /("softwareVersion":\s*)"[^"]*"/;
+const DATE_MODIFIED = /("dateModified":\s*)"[^"]*"/;
 const LAST_MODIFIED = /<lastmod>[^<]*<\/lastmod>/;
 
 export const formatLongDate = (now) => now.toLocaleDateString("en-US", {
@@ -25,8 +25,8 @@ export const applySiteVersion = (html, version, now) => {
   const footer = `Version ${version}, page updated <time datetime="${isoDate}">${formatLongDate(now)}</time>`;
   return html
     .replace(FOOTER, footer)
-    .replace(SOFTWARE_VERSION, `"softwareVersion": "${version}"`)
-    .replace(DATE_MODIFIED, `"dateModified": "${isoDate}"`);
+    .replace(SOFTWARE_VERSION, `$1"${version}"`)
+    .replace(DATE_MODIFIED, `$1"${isoDate}"`);
 };
 
 export const applySitemapDate = (sitemap, now) => {
