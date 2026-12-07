@@ -251,8 +251,32 @@ StatusInvest answers the server with a Cloudflare challenge. On your own machine
 | `INVESTMENT_MCP_BROWSER_CHANNEL` | `chrome` | The browser channel patchright starts. |
 | `INVESTMENT_MCP_BROWSER_HEADLESS` | `false` | `true` hides the window; the site may block a hidden browser more often. |
 | `INVESTMENT_MCP_BROWSER_PROFILE_DIR` | a folder in the cache directory | The browser profile, with the cookies of the sites it visits. |
+| `INVESTMENT_MCP_BROWSER_EXECUTABLE_PATH` | none | A browser executable to start instead of the channel. The Docker variant sets `/usr/bin/chromium`. |
+| `INVESTMENT_MCP_BROWSER_ARGS` | none | Extra browser arguments, comma-separated. `--no-sandbox` may be needed in a container; it weakens the browser's isolation. |
 
-The browser is not in the Docker image. A challenge that does not pass in 30 seconds fails the load with a 403. Other sources do not use the browser yet; see ADR 0048 for how to enable one, and validate it on your machine first.
+#### Docker variant with the browser
+
+The default image has no browser. To build the variant with Chromium:
+
+```sh
+docker build --build-arg WITH_BROWSER=1 -t better-investment-mcp:browser .
+```
+
+The variant sets the executable path and headless mode. You still turn the browser on with `INVESTMENT_MCP_BROWSER=on`. Run it over HTTP with a token, and keep the profile on a volume:
+
+```sh
+docker run -d -p 3100:3100 -v investment-cache:/cache \
+  -e INVESTMENT_MCP_TRANSPORT=http -e INVESTMENT_MCP_HTTP_HOST=0.0.0.0 \
+  -e INVESTMENT_MCP_HTTP_TOKEN='your-long-random-secret' \
+  -e INVESTMENT_MCP_BROWSER=on \
+  better-investment-mcp:browser
+```
+
+Add `-e INVESTMENT_MCP_BROWSER_ARGS=--no-sandbox` only if Chromium cannot start its sandbox in the container.
+
+On CapRover, use the same variables and the `/cache` volume. CapRover builds from the repository's Dockerfile; a build argument is passed only if your CapRover version supports one. Otherwise build the variant as above, push it to a registry and point the app at that image. The branch workflow publishes the variant as `ghcr.io/guilhermebkel/better-investment-mcp:<branch>-browser` when it is started by hand with `with_browser` set.
+
+The default Docker image has no browser; the variant that has one is described below. A challenge that does not pass in 30 seconds fails the load with a 403. Other sources do not use the browser yet; see ADR 0048 for how to enable one, and validate it on your machine first.
 
 ## Data sources
 
