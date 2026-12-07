@@ -1,6 +1,6 @@
 name: Branch image
 
-# Why: a push to a branch publishes its image as ghcr.io/<owner>/better-investment-mcp:<branch>, so the branch can be tested as a container before a release. Deleting the branch deletes that tag. The release tags (semver and latest) are never written here.
+# Why: a push to a branch publishes its image as ghcr.io/<owner>/better-investment-mcp:<branch>, built with the browser variant (WITH_BROWSER=1, ADR 0048), so the branch can be tested as a container before a release. Deleting the branch deletes that tag. The release tags (semver and latest) are never written here, and the release image has no browser.
 on:
   push:
     branches-ignore: [main]
@@ -17,12 +17,6 @@ on:
         default: deploy
         type: choice
         options: [deploy, delete]
-      with_browser:
-        # Why: the variant with Chromium is built only when asked by hand; its tag gets a -browser suffix, so the plain branch image stays as it was.
-        description: "deploy: also build the variant with Chromium (WITH_BROWSER=1), tagged <branch>-browser"
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
@@ -42,7 +36,6 @@ jobs:
       BRANCH: ${{ github.event_name == 'push' && github.ref_name || inputs.branch }}
     outputs:
       slug: ${{ steps.tag.outputs.slug }}
-      tag: ${{ steps.tag.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -50,8 +43,6 @@ jobs:
           ref: ${{ env.BRANCH }}
       # Why: a Docker tag allows only [A-Za-z0-9_.-], 128 characters at most, and no leading dot or dash, so a branch such as feat/x becomes feat-x.
       - id: tag
-        env:
-          WITH_BROWSER: ${{ github.event_name == 'workflow_dispatch' && inputs.with_browser && 'true' || 'false' }}
         run: |
           slug=$(printf '%s' "$BRANCH" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9._-]+/-/g; s/^[.-]+//; s/[.-]+$//' | cut -c1-128)
           if [ -z "$slug" ]; then
@@ -59,26 +50,20 @@ jobs:
             exit 1
           fi
           echo "slug=$slug" >> "$GITHUB_OUTPUT"
-          tag="$slug"
-          if [ "$WITH_BROWSER" = "true" ]; then
-            # Why: the -browser suffix must fit in the 128 characters of a Docker tag, so the branch part is cut to 120.
-            tag="$(printf '%s' "$slug" | cut -c1-120)-browser"
-          fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # Why: the same Dockerfile and platform as the release image (linux/amd64); only the tag and the WITH_BROWSER build argument differ, so the branch's image is the one a release would build.
+      # Why: the same Dockerfile and platform as the release image (linux/amd64), built with the browser variant (WITH_BROWSER=1, ADR 0048) so the preview can exercise StatusInvest. The release image keeps the Dockerfile default (WITH_BROWSER=0).
       - uses: docker/build-push-action@v6
         with:
           context: .
           platforms: linux/amd64
           push: true
-          build-args: WITH_BROWSER=${{ github.event_name == 'workflow_dispatch' && inputs.with_browser && '1' || '0' }}
-          tags: ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
+          build-args: WITH_BROWSER=1
+          tags: ${{ env.IMAGE }}:${{ steps.tag.outputs.slug }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -106,7 +91,7 @@ jobs:
             echo "No open pull request for ${BRANCH}; no comment."
             exit 0
           fi
-          body=$(printf '%s\n**Branch image**\n\n- Image: `%s`\n- Run it over stdio: `docker run -i --rm %s`\n\nLast commit: `%s`. The image tag is removed when the branch is deleted.' \
+          body=$(printf '%s\n**Branch image**\n\n- Image: `%s` (built with the browser variant)\n- Run it over stdio: `docker run -i --rm %s`\n\nLast commit: `%s`. The image tag is removed when the branch is deleted.' \
             "$marker" "$image" "$image" "$GITHUB_SHA")
           for pr in $prs; do
             existing=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${pr}/comments" --paginate \
@@ -142,9 +127,8 @@ jobs:
           PACKAGE: better-investment-mcp
         run: |
           set -euo pipefail
-          # Why: the branch image and its -browser variant are both deleted with the branch.
           ids=$(gh api --paginate "users/${GITHUB_REPOSITORY_OWNER}/packages/container/${PACKAGE}/versions" \
-            --jq ".[] | select(((.metadata.container.tags // []) | (index(\"${SLUG}\") != null or index(\"${SLUG}-browser\") != null))) | .id" || true)
+            --jq ".[] | select(((.metadata.container.tags // []) | index(\"${SLUG}\") != null)) | .id" || true)
           if [ -z "$ids" ]; then
             echo "No image is tagged ${SLUG}; nothing to delete."
             exit 0

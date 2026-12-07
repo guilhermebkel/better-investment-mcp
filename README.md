@@ -274,7 +274,7 @@ docker run -d -p 3100:3100 -v investment-cache:/cache \
 
 Add `-e INVESTMENT_MCP_BROWSER_ARGS=--no-sandbox` only if Chromium cannot start its sandbox in the container.
 
-On CapRover, use the same variables and the `/cache` volume. CapRover builds from the repository's Dockerfile; a build argument is passed only if your CapRover version supports one. Otherwise build the variant as above, push it to a registry and point the app at that image. The branch workflow publishes the variant as `ghcr.io/guilhermebkel/better-investment-mcp:<branch>-browser` when it is started by hand with `with_browser` set.
+On CapRover, use the same variables and the `/cache` volume. CapRover builds from the repository's Dockerfile; a build argument is passed only if your CapRover version supports one. Otherwise build the variant as above, push it to a registry and point the app at that image. The branch workflow builds its image with the browser variant on every push to a branch, as `ghcr.io/guilhermebkel/better-investment-mcp:<branch>`. The release image has no browser. In both, the browser stays off until you set `INVESTMENT_MCP_BROWSER=on`.
 
 The default Docker image has no browser; the variant that has one is described below. A challenge that does not pass in 30 seconds fails the load with a 403. Other sources do not use the browser yet; see ADR 0048 for how to enable one, and validate it on your machine first.
 
