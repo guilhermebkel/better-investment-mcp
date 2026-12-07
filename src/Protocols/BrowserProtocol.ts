@@ -4,6 +4,8 @@ export type BrowserLaunchOptions = {
   channel: string;
   isHeadless: boolean;
   profileDir: string;
+  executablePath?: string;
+  args: string[];
 };
 
 export type BrowserFetchRequest = {

@@ -54,6 +54,11 @@ const BrowserHeadlessSchema = OptionalTextSchema.pipe(
   z.enum(["true", "false"], { error: "INVESTMENT_MCP_BROWSER_HEADLESS must be true or false." }).optional(),
 ).transform((text) => text === "true");
 
+// Why: the arguments are a comma-separated list, so one value can carry several flags; empty items are dropped.
+const BrowserArgsSchema = OptionalTextSchema.transform((text) => (text === undefined
+  ? []
+  : text.split(",").map((argument) => argument.trim()).filter((argument) => argument !== "")));
+
 export const RawEnvSchema: z.ZodType<Env> = z.object({
   INVESTMENT_MCP_LOG_LEVEL: LogLevelSchema,
   INVESTMENT_MCP_CACHE_DIR: OptionalTextSchema,
@@ -90,4 +95,6 @@ export const RawEnvSchema: z.ZodType<Env> = z.object({
   INVESTMENT_MCP_BROWSER_CHANNEL: BrowserChannelSchema,
   INVESTMENT_MCP_BROWSER_HEADLESS: BrowserHeadlessSchema,
   INVESTMENT_MCP_BROWSER_PROFILE_DIR: OptionalTextSchema,
+  INVESTMENT_MCP_BROWSER_EXECUTABLE_PATH: OptionalTextSchema,
+  INVESTMENT_MCP_BROWSER_ARGS: BrowserArgsSchema,
 });

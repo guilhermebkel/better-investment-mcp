@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import { BrowserHttpAdapter } from "@/Adapters/Browser/BrowserHttpAdapter.ts";
 import { HttpAdapter } from "@/Adapters/Http/HttpAdapter.ts";
 import { RawEnvSchema } from "@/Schemas/EnvSchema.ts";
-import { FakeBrowser } from "@/Testing/FakeBrowser.ts";
 import { VendorCatalogService } from "@/Services/VendorCatalogService.ts";
+import { FakeBrowser } from "@/Testing/FakeBrowser.ts";
+
+const STATUS_INVEST_FII_URL = "https://statusinvest.com.br/fii/getcaixa?code=KNRI11&type=0";
 
 describe("VendorCatalogService.buildStatusInvestHttp()", () => {
   describe("when INVESTMENT_MCP_BROWSER is not set", () => {
@@ -19,6 +21,27 @@ describe("VendorCatalogService.buildStatusInvestHttp()", () => {
       const env = RawEnvSchema.parse({ INVESTMENT_MCP_BROWSER: "on" });
 
       expect(VendorCatalogService.buildStatusInvestHttp(env)).toBeInstanceOf(BrowserHttpAdapter);
+    });
+
+    it("launches the executable path and the arguments from the environment", async () => {
+      const browser = FakeBrowser.build();
+      const env = RawEnvSchema.parse({
+        INVESTMENT_MCP_BROWSER: "on",
+        INVESTMENT_MCP_CACHE_DIR: "/cache-fake",
+        INVESTMENT_MCP_BROWSER_EXECUTABLE_PATH: "/usr/bin/chromium",
+        INVESTMENT_MCP_BROWSER_ARGS: "--no-sandbox, --disable-dev-shm-usage",
+      });
+      const http = VendorCatalogService.buildStatusInvestHttp(env, browser.launcher);
+
+      await http.getBytes(STATUS_INVEST_FII_URL);
+
+      expect(browser.launches).toStrictEqual([{
+        channel: "chrome",
+        isHeadless: false,
+        profileDir: "/cache-fake/investment-mcp-browser-profile",
+        executablePath: "/usr/bin/chromium",
+        args: ["--no-sandbox", "--disable-dev-shm-usage"],
+      }]);
     });
   });
 });

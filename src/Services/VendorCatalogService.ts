@@ -55,12 +55,15 @@ export class VendorCatalogService {
     }
     const cacheDir = env.INVESTMENT_MCP_CACHE_DIR ?? tmpdir();
     const profileDir = env.INVESTMENT_MCP_BROWSER_PROFILE_DIR ?? join(cacheDir, BROWSER_PROFILE_DIRECTORY);
+    const executablePath = env.INVESTMENT_MCP_BROWSER_EXECUTABLE_PATH;
     return new BrowserHttpAdapter({
       allowedHosts: [StatusInvestAdapter.HOST],
       launch: {
         channel: env.INVESTMENT_MCP_BROWSER_CHANNEL ?? DEFAULT_BROWSER_CHANNEL,
         isHeadless: env.INVESTMENT_MCP_BROWSER_HEADLESS ?? false,
         profileDir,
+        ...(executablePath === undefined ? {} : { executablePath }),
+        args: env.INVESTMENT_MCP_BROWSER_ARGS ?? [],
       },
     }, launcher);
   }

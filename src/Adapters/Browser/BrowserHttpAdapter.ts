@@ -57,14 +57,26 @@ export class BrowserHttpAdapter implements HttpPort {
 
   static async start(options: BrowserLaunchOptions): Promise<BrowserSessionPort> {
     const { chromium } = await import("patchright");
-    const context: BrowserContext = await chromium.launchPersistentContext(options.profileDir, {
-      channel: options.channel,
-      headless: options.isHeadless,
-      viewport: null,
-    });
+    const context: BrowserContext = await chromium.launchPersistentContext(
+      options.profileDir,
+      BrowserHttpAdapter.buildLaunchOptions(options),
+    );
     return {
       openPage: async () => BrowserHttpAdapter.wrapPage(await context.newPage()),
       close: () => context.close(),
+    };
+  }
+
+  static buildLaunchOptions(options: BrowserLaunchOptions) {
+    // Why: an executable path replaces the channel, so the channel is sent only when no path is given.
+    const target = options.executablePath === undefined
+      ? { channel: options.channel }
+      : { executablePath: options.executablePath };
+    return {
+      ...target,
+      headless: options.isHeadless,
+      viewport: null,
+      args: [...options.args],
     };
   }
 

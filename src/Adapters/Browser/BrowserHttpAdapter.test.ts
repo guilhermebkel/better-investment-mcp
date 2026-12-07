@@ -6,7 +6,7 @@ import { BrowserHttpAdapter } from "@/Adapters/Browser/BrowserHttpAdapter.ts";
 import type { BrowserFetchAnswer, BrowserFetchRequest } from "@/Protocols/BrowserProtocol.ts";
 import { FakeBrowser } from "@/Testing/FakeBrowser.ts";
 
-const LAUNCH = { channel: "chrome", isHeadless: false, profileDir: "/tmp/profile" };
+const LAUNCH = { channel: "chrome", isHeadless: false, profileDir: "/tmp/profile", args: [] };
 const HOST = "a.example.test";
 const OTHER_HOST = "b.example.test";
 const SITE = `https://${HOST}`;
@@ -282,6 +282,34 @@ describe("BrowserHttpAdapter.getCookies()", () => {
       await expect(adapter.downloadToFile()).rejects.toThrow(
         "The HTTP request was refused: not supported by BrowserHttpAdapter",
       );
+    });
+  });
+});
+
+describe("BrowserHttpAdapter.buildLaunchOptions()", () => {
+  describe("when no executable path is given", () => {
+    it("launches the channel, with the arguments and no viewport", () => {
+      const options = BrowserHttpAdapter.buildLaunchOptions({ ...LAUNCH, args: ["--no-sandbox"] });
+
+      expect(options).toStrictEqual({
+        channel: "chrome",
+        headless: false,
+        viewport: null,
+        args: ["--no-sandbox"],
+      });
+    });
+  });
+
+  describe("when an executable path is given", () => {
+    it("launches that executable instead of the channel", () => {
+      const options = BrowserHttpAdapter.buildLaunchOptions({ ...LAUNCH, executablePath: "/usr/bin/chromium", args: [] });
+
+      expect(options).toStrictEqual({
+        executablePath: "/usr/bin/chromium",
+        headless: false,
+        viewport: null,
+        args: [],
+      });
     });
   });
 });

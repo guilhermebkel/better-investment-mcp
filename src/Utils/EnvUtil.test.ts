@@ -165,4 +165,22 @@ describe("EnvUtil.read()", () => {
       expect(() => EnvUtil.read()).toThrow(/INVESTMENT_MCP_BROWSER_HEADLESS must be true or false\./);
     });
   });
+
+  describe("when the browser executable and arguments are set", () => {
+    it("keeps the executable path as it is", () => {
+      vi.stubEnv("INVESTMENT_MCP_BROWSER_EXECUTABLE_PATH", "/usr/bin/chromium");
+
+      expect(EnvUtil.read().INVESTMENT_MCP_BROWSER_EXECUTABLE_PATH).toBe("/usr/bin/chromium");
+    });
+
+    it("splits the arguments on commas, trims them and drops empty items", () => {
+      vi.stubEnv("INVESTMENT_MCP_BROWSER_ARGS", "--no-sandbox, ,--disable-gpu,");
+
+      expect(EnvUtil.read().INVESTMENT_MCP_BROWSER_ARGS).toStrictEqual(["--no-sandbox", "--disable-gpu"]);
+    });
+
+    it("has no arguments when the variable is not set", () => {
+      expect(EnvUtil.read().INVESTMENT_MCP_BROWSER_ARGS).toStrictEqual([]);
+    });
+  });
 });
