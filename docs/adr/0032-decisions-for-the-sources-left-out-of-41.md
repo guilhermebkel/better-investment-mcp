@@ -4,6 +4,8 @@ Date: 2026-11-15.
 
 Status: accepted by the owner on 2026-11-15. Phase 0 of issue #59 builds the guide lines and this record; the source phases (complaints, regulators, GDELT, CGU) follow in their own pull requests, each with its own ADR.
 
+Amended in part on 2026-12-07 by the owner's decision, with the "Amendment of 2026-12-07" section at the end. The rest of this record stands.
+
 Issue #59 lists six items that #41 left out. The owner answered all six on 2026-11-15.
 
 ## Decisions
@@ -30,3 +32,11 @@ Issue #59 lists six items that #41 left out. The owner answered all six on 2026-
 - Licence gate: a source's terms are read on its own page and quoted in its ADR before its adapter is written. When the terms forbid automated use, or the page cannot be read, the phase stops at the ADR. The server never bypasses a block (HTTP 403, a captcha, a login).
 - Free-text term rule (complaints and GDELT): `_` in the asset code stands for a space; the term is matched after normalization (`CompanyNameUtil.normalize`, non-alphanumeric characters turned into spaces). There is no fuzzy match, synonym list or ticker list.
 - CNPJ-root link rule (regulators and CGU): a row is linked to a stock only when its CNPJ has the same 8-digit root as the stock's `asset.legal_id`. No match by name and no curated list of subsidiaries.
+
+## Amendment of 2026-12-07
+
+- Scope: the owner uses the server only on his own machine, for himself. For that use, the rule "the server never bypasses a block (HTTP 403, a captcha, a login)" and the stop at a source's terms do not block StatusInvest.
+- Mechanism: an optional `BrowserHttpAdapter` runs a browser (patchright) behind `HttpPort`, and is used for StatusInvest only. It is opt-in and off by default.
+- Default unchanged: the published package does not enable it, and its behavior is the same as before this amendment. Every other source keeps the rules above, and the licence gate stays for every source that is not StatusInvest.
+- Reopen this decision if the adapter is enabled for anyone other than the owner, or if the server is shared, published as a hosted service, or used for another source.
+- This amendment does not read StatusInvest's terms; they are not quoted here.
