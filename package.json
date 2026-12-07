@@ -85,5 +85,8 @@
     "@modelcontextprotocol/sdk": "1.32.2",
     "node-html-parser": "9.0.7",
     "unpdf": "1.9.1"
+  },
+  "optionalDependencies": {
+    "patchright": "1.64.3"
   }
 }

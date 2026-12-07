@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Env } from "@/Protocols/EnvProtocol.ts";
 
 const DEFAULT_CACHE_TTL_SECONDS = 86_400;
+export const DEFAULT_BROWSER_CHANNEL = "chrome";
 
 const OptionalTextSchema = z.string().optional().transform((text) => (text === undefined || text === "" ? undefined : text));
 
@@ -42,6 +43,17 @@ const parsePositiveInteger = (name: string, defaultValue: number) => z
     return parsed;
   });
 
+const BrowserModeSchema = OptionalTextSchema.pipe(
+  z.enum(["off", "on"], { error: "INVESTMENT_MCP_BROWSER must be off or on." }).optional(),
+).transform((mode) => mode ?? "off");
+
+const BrowserChannelSchema = OptionalTextSchema.transform((channel) => channel ?? DEFAULT_BROWSER_CHANNEL);
+
+// Why: a headless browser is easier to block, so the default is a visible window, as the patchright README recommends.
+const BrowserHeadlessSchema = OptionalTextSchema.pipe(
+  z.enum(["true", "false"], { error: "INVESTMENT_MCP_BROWSER_HEADLESS must be true or false." }).optional(),
+).transform((text) => text === "true");
+
 export const RawEnvSchema: z.ZodType<Env> = z.object({
   INVESTMENT_MCP_LOG_LEVEL: LogLevelSchema,
   INVESTMENT_MCP_CACHE_DIR: OptionalTextSchema,
@@ -74,4 +86,8 @@ export const RawEnvSchema: z.ZodType<Env> = z.object({
   INVESTMENT_MCP_HTTP_HOST: OptionalTextSchema.transform((host) => host ?? DEFAULT_HTTP_HOST),
   INVESTMENT_MCP_HTTP_PORT: parsePositiveInteger("INVESTMENT_MCP_HTTP_PORT", DEFAULT_HTTP_PORT),
   INVESTMENT_MCP_HTTP_TOKEN: HttpTokenSchema,
+  INVESTMENT_MCP_BROWSER: BrowserModeSchema,
+  INVESTMENT_MCP_BROWSER_CHANNEL: BrowserChannelSchema,
+  INVESTMENT_MCP_BROWSER_HEADLESS: BrowserHeadlessSchema,
+  INVESTMENT_MCP_BROWSER_PROFILE_DIR: OptionalTextSchema,
 });

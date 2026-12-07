@@ -238,6 +238,22 @@ Each category has a default, so a query works with no provider variable. A secon
 | `INVESTMENT_MCP_NEWS_PROVIDER` | `BR:gdelt` | News articles by term, from GDELT DOC 2.0, the last 3 months (ADR 0041). |
 | `INVESTMENT_MCP_FUND_PROVIDER` | `BR:cvm` | Fund registry, daily figures and holdings, keyed by CNPJ. |
 
+### Browser for StatusInvest (optional)
+
+StatusInvest answers the server with a Cloudflare challenge. On your own machine you can let a local browser pass it. The browser is off by default, and the server then behaves as before.
+
+1. The package lists `patchright` as an optional dependency (`pnpm install` installs it). Install the browser once, where the server runs: `npx patchright install chrome`.
+2. Set `INVESTMENT_MCP_BROWSER=on`. A window opens on the first StatusInvest load and stays open while the server runs.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `INVESTMENT_MCP_BROWSER` | `off` | `on` reads StatusInvest through the browser; `off` uses plain HTTP. |
+| `INVESTMENT_MCP_BROWSER_CHANNEL` | `chrome` | The browser channel patchright starts. |
+| `INVESTMENT_MCP_BROWSER_HEADLESS` | `false` | `true` hides the window; the site may block a hidden browser more often. |
+| `INVESTMENT_MCP_BROWSER_PROFILE_DIR` | a folder in the cache directory | The browser profile, with the cookies of the sites it visits. |
+
+The browser is not in the Docker image. A challenge that does not pass in 30 seconds fails the load with a 403. Other sources do not use the browser yet; see ADR 0048 for how to enable one, and validate it on your machine first.
+
 ## Data sources
 
 | Vendor | Gives | Notes |
@@ -251,7 +267,7 @@ Each category has a default, so a query works with no provider variable. A secon
 | CVM company and fund files | company registry (sector), the IR site, activity and previous legal name of a stock (FCA form), fund registry, daily quota and holdings | Open data. |
 | CVM FRE, VLMO and CGVN | reference form, securities holdings and governance rows of a company, by section, date and version | Open data. Each yearly zip is streamed; the last three years are read. |
 | yfinance (Python library) | quotes, dividends and splits, as an alternative to Yahoo | Needs `python3` and `pip install yfinance` on the machine; the Docker image already has both. Unofficial. |
-| StatusInvest | fundamentals, FII monthly data | Blocked: the site answers with a Cloudflare challenge, which the server does not bypass. |
+| StatusInvest | fundamentals, FII monthly data | Blocked on plain HTTP by a Cloudflare challenge. With `INVESTMENT_MCP_BROWSER=on` it is read through a local browser (ADR 0048); off by default. |
 | CVM | filings list (IPE) | Open data. A ticker needs a CNPJ link that no source gives yet. |
 | CVM | ITR, DFP, Formulário de Referência | Built (issue #11). Open data; each yearly zip is streamed. |
 | CVM | sanctioning proceedings against a company (processo sancionador) | Open data (ODbL). A defendant is linked to a stock only when its name equals the company's name or previous legal name (ADR 0029). |
@@ -301,7 +317,7 @@ No. The output describes and locates information. It is not investment advice, a
 <details>
 <summary><b>Why does a query say a source is blocked?</b></summary>
 
-A source that refuses this server (StatusInvest answers with a Cloudflare challenge) is reported in the `loaded` report with its error. The server does not bypass it. Other providers still answer, and a fallback is used where one is set.
+A source that refuses this server (StatusInvest answers with a Cloudflare challenge) is reported in the `loaded` report with its error. By default the server does not bypass it. With `INVESTMENT_MCP_BROWSER=on`, StatusInvest is read through a local browser (ADR 0048). Other providers still answer, and a fallback is used where one is set.
 
 </details>
 

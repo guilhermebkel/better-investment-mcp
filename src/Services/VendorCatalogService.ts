@@ -1,3 +1,4 @@
+import { BrowserHttpAdapter } from "@/Adapters/Browser/BrowserHttpAdapter.ts";
 import { BcbIfDataAdapter } from "@/Adapters/Bcb/BcbIfDataAdapter.ts";
 import { GdeltAdapter } from "@/Adapters/Gdelt/GdeltAdapter.ts";
 import { ConsumidorGovAdapter } from "@/Adapters/ConsumidorGov/ConsumidorGovAdapter.ts";
@@ -18,14 +19,19 @@ import { CvmStatementAdapter } from "@/Adapters/Cvm/CvmStatementAdapter.ts";
 import { CvmTickerAdapter } from "@/Adapters/Cvm/CvmTickerAdapter.ts";
 import { FnetAdapter } from "@/Adapters/Fnet/FnetAdapter.ts";
 import { FnetDocumentAdapter } from "@/Adapters/Fnet/FnetDocumentAdapter.ts";
+import { DEFAULT_BROWSER_CHANNEL } from "@/Schemas/EnvSchema.ts";
 import { HttpAdapter } from "@/Adapters/Http/HttpAdapter.ts";
 import { IbgeSectorAdapter } from "@/Adapters/Ibge/IbgeSectorAdapter.ts";
 import { StatusInvestAdapter } from "@/Adapters/StatusInvest/StatusInvestAdapter.ts";
 import { TesouroAdapter } from "@/Adapters/Tesouro/TesouroAdapter.ts";
 import { YahooAdapter } from "@/Adapters/Yahoo/YahooAdapter.ts";
 import { YfinanceAdapter } from "@/Adapters/Yfinance/YfinanceAdapter.ts";
+import type { Env } from "@/Protocols/EnvProtocol.ts";
+import type { HttpPort } from "@/Protocols/HttpProtocol.ts";
 import type { CategoryToVendors } from "@/Protocols/ProviderProtocol.ts";
 import { ProviderRegistryService } from "@/Services/ProviderRegistryService.ts";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 
 const CVM_FILE_TIMEOUT_MS = 120_000;
 const IBGE_MAX_RESPONSE_BYTES = 20_971_520;
@@ -37,8 +43,27 @@ const BCB_IFDATA_TIMEOUT_MS = 60_000;
 const GDELT_MAX_RESPONSE_BYTES = 8_388_608;
 const GDELT_TIMEOUT_MS = 60_000;
 
+const BROWSER_PROFILE_DIRECTORY = "investment-mcp-browser-profile";
+
 export class VendorCatalogService {
-  static build(): CategoryToVendors {
+  static buildStatusInvestHttp(env: Env): HttpPort {
+    // Why: the browser is opt-in (ADR 0048): off by default, the StatusInvest adapter gets the same HttpAdapter as before.
+    if (env.INVESTMENT_MCP_BROWSER !== "on") {
+      return new HttpAdapter({ allowedHosts: [StatusInvestAdapter.HOST] });
+    }
+    const cacheDir = env.INVESTMENT_MCP_CACHE_DIR ?? tmpdir();
+    const profileDir = env.INVESTMENT_MCP_BROWSER_PROFILE_DIR ?? join(cacheDir, BROWSER_PROFILE_DIRECTORY);
+    return new BrowserHttpAdapter({
+      allowedHosts: [StatusInvestAdapter.HOST],
+      launch: {
+        channel: env.INVESTMENT_MCP_BROWSER_CHANNEL ?? DEFAULT_BROWSER_CHANNEL,
+        isHeadless: env.INVESTMENT_MCP_BROWSER_HEADLESS ?? false,
+        profileDir,
+      },
+    });
+  }
+
+  static build(env: Env): CategoryToVendors {
     // Why: the adapters are built here, in a service, because the entry points in src/Setup/ never import an adapter.
     const yahooHttp = new HttpAdapter({ allowedHosts: YahooAdapter.HOSTS, headers: YahooAdapter.HEADERS });
     const bcbHttp = new HttpAdapter({ allowedHosts: [BcbAdapter.HOST] });
@@ -62,7 +87,7 @@ export class VendorCatalogService {
       maxBytes: CvmDocumentAdapter.MAX_DOCUMENT_BYTES,
       timeoutMs: CvmDocumentAdapter.TIMEOUT_MS,
     });
-    const statusInvestHttp = new HttpAdapter({ allowedHosts: [StatusInvestAdapter.HOST] });
+    const statusInvestHttp = VendorCatalogService.buildStatusInvestHttp(env);
     const tesouroHttp = new HttpAdapter({
       allowedHosts: [TesouroAdapter.HOST],
       maxBytes: TesouroAdapter.MAX_FILE_BYTES,

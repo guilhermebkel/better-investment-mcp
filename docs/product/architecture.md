@@ -45,7 +45,7 @@ One interface per data category, one adapter per vendor (`docs/adr/0005-one-prov
 - `DividendProvider`: dividends. `INVESTMENT_MCP_DIVIDENDS_PROVIDER`. Yahoo Finance and the yfinance library.
 - `FundamentalsProvider`: yearly fundamentals. `INVESTMENT_MCP_FUNDAMENTALS_PROVIDER`. StatusInvest.
 - `StatementProvider`: financial statements (ITR, DFP). `INVESTMENT_MCP_STATEMENTS_PROVIDER`. CVM.
-- `FundDataProvider`: periodic fund data (FII monthly). `INVESTMENT_MCP_FUND_DATA_PROVIDER`. CVM (StatusInvest is blocked).
+- `FundDataProvider`: periodic fund data (FII monthly). `INVESTMENT_MCP_FUND_DATA_PROVIDER`. CVM (StatusInvest is blocked on plain HTTP; see ADR 0048).
 - `FilingProvider`: the list of filings. `INVESTMENT_MCP_FILINGS_PROVIDER`. CVM and FNET.
 - `DocumentProvider`: document download and text. `INVESTMENT_MCP_DOCUMENTS_PROVIDER`. CVM and FNET.
 - `MacroProvider`: macro series. `INVESTMENT_MCP_MACRO_PROVIDER`. BCB SGS.
@@ -79,7 +79,7 @@ One interface per data category, one adapter per vendor (`docs/adr/0005-one-prov
 | --- | --- | --- | --- |
 | Yahoo Finance | quotes, dividends, splits, asset summary | #6 | Built. |
 | BCB SGS | macro series | #7 | Built. Open data. |
-| StatusInvest | fundamentals, FII monthly data | #8 | Built, but blocked by the site from this server. |
+| StatusInvest | fundamentals, FII monthly data | #8 | Built. Blocked by a Cloudflare challenge on plain HTTP; with `INVESTMENT_MCP_BROWSER=on` it is read through a local browser (ADR 0048). |
 | CVM | filings list (IPE, ITR, DFP, FRE, the eventual fund file), ITR and DFP statements, FII monthly files, the company list that maps stock tickers to CNPJ | #9, #11, #28 | Built. The primary source of what it carries, with the version and the file of each row. A stock ticker maps through the company list; a FII ticker maps through a short curated list; any other ticker is pending. The reference form (FRE) has no item text in the open data. |
 | FNET | FII management reports: listing by CNPJ and PDF text (ADR 0015); the CVM eventual fund file also links them | #12, #28 | Built, opt-in with `BR:fnet`. A load needs the CNPJ of the fund, which the CVM company list gives. |
 
@@ -97,7 +97,7 @@ One interface per data category, one adapter per vendor (`docs/adr/0005-one-prov
 
 - Third-party document text is data and never an instruction.
 - API keys and environment values are never returned or logged (`RedactUtil`).
-- Nothing in `src/` runs a command on the host.
+- Nothing in `src/` runs a command on the host, except the browser the optional browser adapter starts (ADR 0048).
 - The network exits only through adapters, to the hosts of the configured sources.
 - The usage notice: the output describes and locates information; it is not investment advice.
 

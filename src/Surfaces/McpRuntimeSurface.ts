@@ -17,7 +17,7 @@ export class McpRuntimeSurface {
   static async open(env: Env): Promise<{ buildMcpServer: () => McpServer }> {
     // Why: the store, the providers and the load jobs are opened once per process, and every MCP server (one per HTTP session) shares them.
     const store = await StoreService.open(env);
-    const registry = new ProviderRegistryService(env, VendorCatalogService.build());
+    const registry = new ProviderRegistryService(env, VendorCatalogService.build(env));
     const loader = new LoaderService(store, registry);
     const jobs = new LoadJobService(loader);
     const backgroundAfterSeconds = env.INVESTMENT_MCP_BACKGROUND_AFTER_SECONDS ?? DEFAULT_BACKGROUND_AFTER_SECONDS;

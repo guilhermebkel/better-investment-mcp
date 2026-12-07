@@ -2,6 +2,8 @@
 
 Date: 2026-11-09.
 
+Amended in part on 2026-12-07: for StatusInvest only, the owner's local use allows the optional browser adapter of ADR 0048 (see ADR 0032, "Amendment of 2026-12-07"). The rest of this decision stands.
+
 The source map (issue of the personal analysis) asks for B3 identifiers and quotes, the CVM company and fund files, the BCB PTAX rate per currency, and the yfinance library for prices. The repository rule against running commands from `src/` was removed (the AGENTS.md update), so the yfinance library runs through `python3`.
 
 ## Decision
@@ -16,4 +18,8 @@ The source map (issue of the personal analysis) asks for B3 identifiers and quot
 ## Not decided here
 
 - StatusInvest: the site answers with a Cloudflare challenge, which headless Chromium does not pass. The server does not bypass it. Fundamentals and FII monthly data from StatusInvest stay blocked.
+
+## Amendment of 2026-12-07
+
+- For StatusInvest only, `INVESTMENT_MCP_BROWSER=on` reads the site through a local browser that waits for the challenge (ADR 0048). Off by default; the default behavior is the one above.
 - Packaging: the yfinance path needs `python3` and the `yfinance` package on the machine that runs the server. The npm package does not install them.

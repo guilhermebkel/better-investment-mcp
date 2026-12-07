@@ -11,8 +11,9 @@ export default defineConfig({
   splitting: false,
   sourcemap: false,
   // Why: DuckDB is native, so its package and bindings stay external and are installed with the package.
-  noExternal: [/^(?!@duckdb\/)/],
-  external: ["@duckdb/node-api"],
+  // Why: patchright is the optional browser of StatusInvest (ADR 0048); it is loaded at run time, only when INVESTMENT_MCP_BROWSER is on.
+  noExternal: [/^(?!@duckdb\/|patchright$)/],
+  external: ["@duckdb/node-api", "patchright"],
   banner: { js: "#!/usr/bin/env node" },
   define: { __PACKAGE_VERSION__: JSON.stringify(packageJson.version) },
 });

@@ -137,4 +137,32 @@ describe("EnvUtil.read()", () => {
       expect(() => EnvUtil.read()).toThrow(/INVESTMENT_MCP_HTTP_PORT must be a positive integer\./);
     });
   });
+
+  describe("when the browser variables are set", () => {
+    it("defaults the browser to off, on the default channel, with the window visible", () => {
+      const env = EnvUtil.read();
+
+      expect(env.INVESTMENT_MCP_BROWSER).toBe("off");
+      expect(env.INVESTMENT_MCP_BROWSER_CHANNEL).toBe("chrome");
+      expect(env.INVESTMENT_MCP_BROWSER_HEADLESS).toBe(false);
+    });
+
+    it("turns the browser on", () => {
+      vi.stubEnv("INVESTMENT_MCP_BROWSER", "on");
+
+      expect(EnvUtil.read().INVESTMENT_MCP_BROWSER).toBe("on");
+    });
+
+    it("refuses a browser mode other than off or on and names the variable", () => {
+      vi.stubEnv("INVESTMENT_MCP_BROWSER", "maybe");
+
+      expect(() => EnvUtil.read()).toThrow(/INVESTMENT_MCP_BROWSER must be off or on\./);
+    });
+
+    it("refuses a headless value other than true or false and names the variable", () => {
+      vi.stubEnv("INVESTMENT_MCP_BROWSER_HEADLESS", "yes");
+
+      expect(() => EnvUtil.read()).toThrow(/INVESTMENT_MCP_BROWSER_HEADLESS must be true or false\./);
+    });
+  });
 });
