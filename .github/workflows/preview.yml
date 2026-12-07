@@ -17,6 +17,12 @@ on:
         default: deploy
         type: choice
         options: [deploy, delete]
+      with_browser:
+        # Why: the variant with Chromium is built only when asked by hand; its tag gets a -browser suffix, so the plain branch image stays as it was.
+        description: "deploy: also build the variant with Chromium (WITH_BROWSER=1), tagged <branch>-browser"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -36,6 +42,7 @@ jobs:
       BRANCH: ${{ github.event_name == 'push' && github.ref_name || inputs.branch }}
     outputs:
       slug: ${{ steps.tag.outputs.slug }}
+      tag: ${{ steps.tag.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,6 +50,8 @@ jobs:
           ref: ${{ env.BRANCH }}
       # Why: a Docker tag allows only [A-Za-z0-9_.-], 128 characters at most, and no leading dot or dash, so a branch such as feat/x becomes feat-x.
       - id: tag
+        env:
+          WITH_BROWSER: ${{ github.event_name == 'workflow_dispatch' && inputs.with_browser && 'true' || 'false' }}
         run: |
           slug=$(printf '%s' "$BRANCH" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9._-]+/-/g; s/^[.-]+//; s/[.-]+$//' | cut -c1-128)
           if [ -z "$slug" ]; then
@@ -50,19 +59,26 @@ jobs:
             exit 1
           fi
           echo "slug=$slug" >> "$GITHUB_OUTPUT"
+          tag="$slug"
+          if [ "$WITH_BROWSER" = "true" ]; then
+            # Why: the -browser suffix must fit in the 128 characters of a Docker tag, so the branch part is cut to 120.
+            tag="$(printf '%s' "$slug" | cut -c1-120)-browser"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # Why: the same Dockerfile and platform as the release image (linux/amd64); only the tag differs, so the branch's image is the one a release would build.
+      # Why: the same Dockerfile and platform as the release image (linux/amd64); only the tag and the WITH_BROWSER build argument differ, so the branch's image is the one a release would build.
       - uses: docker/build-push-action@v6
         with:
           context: .
           platforms: linux/amd64
           push: true
-          tags: ${{ env.IMAGE }}:${{ steps.tag.outputs.slug }}
+          build-args: WITH_BROWSER=${{ github.event_name == 'workflow_dispatch' && inputs.with_browser && '1' || '0' }}
+          tags: ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -126,8 +142,9 @@ jobs:
           PACKAGE: better-investment-mcp
         run: |
           set -euo pipefail
+          # Why: the branch image and its -browser variant are both deleted with the branch.
           ids=$(gh api --paginate "users/${GITHUB_REPOSITORY_OWNER}/packages/container/${PACKAGE}/versions" \
-            --jq ".[] | select(.metadata.container.tags | index(\"${SLUG}\")) | .id" || true)
+            --jq ".[] | select(((.metadata.container.tags // []) | (index(\"${SLUG}\") != null or index(\"${SLUG}-browser\") != null))) | .id" || true)
           if [ -z "$ids" ]; then
             echo "No image is tagged ${SLUG}; nothing to delete."
             exit 0
