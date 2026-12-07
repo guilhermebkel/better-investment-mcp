@@ -14,10 +14,14 @@ const MS_PER_SECOND = 1000;
 const LOADED_QUERY = "SELECT asset_id, category, CAST(first_date AS VARCHAR) AS first_date, CAST(last_date AS VARCHAR) AS last_date, CAST(expires_at AS VARCHAR) AS expires_at FROM asset_coverage ORDER BY asset_id, category";
 
 export class McpRuntimeSurface {
-  static async open(env: Env): Promise<{ buildMcpServer: () => McpServer }> {
+  static async open(env: Env): Promise<{
+    buildMcpServer: () => McpServer;
+    close: () => Promise<void>;
+  }> {
     // Why: the store, the providers and the load jobs are opened once per process, and every MCP server (one per HTTP session) shares them.
     const store = await StoreService.open(env);
-    const registry = new ProviderRegistryService(env, VendorCatalogService.build(env));
+    const vendors = VendorCatalogService.buildRuntime(env);
+    const registry = new ProviderRegistryService(env, vendors.catalog);
     const loader = new LoaderService(store, registry);
     const jobs = new LoadJobService(loader);
     const backgroundAfterSeconds = env.INVESTMENT_MCP_BACKGROUND_AFTER_SECONDS ?? DEFAULT_BACKGROUND_AFTER_SECONDS;
@@ -46,6 +50,6 @@ export class McpRuntimeSurface {
         },
       },
     };
-    return { buildMcpServer: () => McpServerSurface.build(dependencies) };
+    return { buildMcpServer: () => McpServerSurface.build(dependencies), close: vendors.close };
   }
 }

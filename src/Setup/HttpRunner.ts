@@ -69,6 +69,7 @@ export class HttpRunner {
         });
         httpServer.closeAllConnections();
         await closed;
+        await runtime.close();
       },
     };
   }

@@ -28,7 +28,9 @@ import { YahooAdapter } from "@/Adapters/Yahoo/YahooAdapter.ts";
 import { YfinanceAdapter } from "@/Adapters/Yfinance/YfinanceAdapter.ts";
 import type { Env } from "@/Protocols/EnvProtocol.ts";
 import type { HttpPort } from "@/Protocols/HttpProtocol.ts";
+import type { VendorCatalogRuntime } from "@/Protocols/VendorCatalogProtocol.ts";
 import type { CategoryToVendors } from "@/Protocols/ProviderProtocol.ts";
+import type { BrowserLauncherPort } from "@/Protocols/BrowserProtocol.ts";
 import { ProviderRegistryService } from "@/Services/ProviderRegistryService.ts";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -46,7 +48,7 @@ const GDELT_TIMEOUT_MS = 60_000;
 const BROWSER_PROFILE_DIRECTORY = "investment-mcp-browser-profile";
 
 export class VendorCatalogService {
-  static buildStatusInvestHttp(env: Env): HttpPort {
+  static buildStatusInvestHttp(env: Env, launcher?: BrowserLauncherPort): HttpPort {
     // Why: the browser is opt-in (ADR 0048): off by default, the StatusInvest adapter gets the same HttpAdapter as before.
     if (env.INVESTMENT_MCP_BROWSER !== "on") {
       return new HttpAdapter({ allowedHosts: [StatusInvestAdapter.HOST] });
@@ -60,10 +62,10 @@ export class VendorCatalogService {
         isHeadless: env.INVESTMENT_MCP_BROWSER_HEADLESS ?? false,
         profileDir,
       },
-    });
+    }, launcher);
   }
 
-  static build(env: Env): CategoryToVendors {
+  static buildRuntime(env: Env, launcher?: BrowserLauncherPort): VendorCatalogRuntime {
     // Why: the adapters are built here, in a service, because the entry points in src/Setup/ never import an adapter.
     const yahooHttp = new HttpAdapter({ allowedHosts: YahooAdapter.HOSTS, headers: YahooAdapter.HEADERS });
     const bcbHttp = new HttpAdapter({ allowedHosts: [BcbAdapter.HOST] });
@@ -87,7 +89,6 @@ export class VendorCatalogService {
       maxBytes: CvmDocumentAdapter.MAX_DOCUMENT_BYTES,
       timeoutMs: CvmDocumentAdapter.TIMEOUT_MS,
     });
-    const statusInvestHttp = VendorCatalogService.buildStatusInvestHttp(env);
     const tesouroHttp = new HttpAdapter({
       allowedHosts: [TesouroAdapter.HOST],
       maxBytes: TesouroAdapter.MAX_FILE_BYTES,
@@ -132,7 +133,8 @@ export class VendorCatalogService {
     const cvmTicker = new CvmTickerAdapter(cvmHttp, CvmAdapter.BASE_URL, undefined, findFundCnpj);
     // Why: the company names are read by the registry and by the proceedings, so one instance serves both.
     const cvmRegistry = new CvmRegistryAdapter(cvmHttp, cvmTicker.resolveCnpj);
-    return {
+    const statusInvestHttp = VendorCatalogService.buildStatusInvestHttp(env, launcher);
+    const catalog: CategoryToVendors = {
       ...ProviderRegistryService.buildEmptyCatalog(),
       quotes: {
         yahoo: new YahooAdapter("quotes", yahooHttp),
@@ -170,6 +172,15 @@ export class VendorCatalogService {
       complaints: { consumidor_gov: new ConsumidorGovAdapter(consumidorGovHttp) },
       banking: { bcb: new BcbIfDataAdapter(bcbIfDataHttp, cvmTicker.resolveCnpj) },
       news: { gdelt: new GdeltAdapter(gdeltHttp) },
+    };
+    return {
+      catalog,
+      close: async () => {
+        // Why: only the browser holds a process of its own; the HTTP adapters hold no connection between calls.
+        if (statusInvestHttp instanceof BrowserHttpAdapter) {
+          await statusInvestHttp.close();
+        }
+      },
     };
   }
 }
