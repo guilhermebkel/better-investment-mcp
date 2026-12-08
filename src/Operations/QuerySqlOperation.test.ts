@@ -317,6 +317,7 @@ describe("QuerySqlOperation.execute()", () => {
       expect(answer.message).toContain("0 rows.");
       expect(answer.message).toContain(`Published periodicity: ${PERIODICITY}.`);
       expect(answer.message).toContain(`Reference period loaded: ${MONTH_START} to ${MONTH_END}.`);
+      expect(answer.message).toContain("The table may have no events in that period.");
     });
 
     it("does not say a period was loaded for an asset the store does not know, and names the unknown asset (L2)", async () => {
