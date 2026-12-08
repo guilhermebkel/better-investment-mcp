@@ -18,6 +18,7 @@ const SMALL_LIMIT_BYTES = 4;
 const SHORT_CHALLENGE_MS = 3000;
 const CHALLENGE_POLL_MS = 1000;
 const CHALLENGE_TITLE = "Just a moment...";
+const BLOCK_TITLE = "Attention Required! | Cloudflare";
 const SECRET_PROFILE = "/home/user/PROFILE-FAKE-SECRET";
 const PATHS_FOR_A = `${SITE}/fii/getcaixa`;
 
@@ -72,10 +73,61 @@ describe("BrowserHttpAdapter.getText()", () => {
       await expect(failure).rejects.toBeInstanceOf(HttpFailureError);
       await expect(failure).rejects.toMatchObject({ status: 403 });
       await expect(failure).rejects.toThrow(
-        "The vendor did not answer: the browser challenge of a.example.test did not pass; the site blocks this browser",
+        "The vendor did not answer: a.example.test did not pass its browser challenge; the site blocks this browser",
       );
       expect(browser.pages[0]?.requests).toStrictEqual([]);
       expect(browser.pages[0]?.closes).toBe(1);
+    });
+  });
+
+  describe("when the site shows a block page", () => {
+    it("fails at once with a 403, without waiting for the challenge timeout", async () => {
+      const pauses: number[] = [];
+      const recordPause = (ms: number): Promise<void> => {
+        pauses.push(ms);
+        return Promise.resolve();
+      };
+      const browser = FakeBrowser.build({ titles: [BLOCK_TITLE] });
+      const adapter = new BrowserHttpAdapter(
+        { allowedHosts: [HOST], launch: LAUNCH, pause: recordPause },
+        browser.launcher,
+      );
+
+      const failure = adapter.getText(PATHS_FOR_A);
+
+      await expect(failure).rejects.toBeInstanceOf(HttpFailureError);
+      await expect(failure).rejects.toMatchObject({ status: 403 });
+      await expect(failure).rejects.toThrow("a.example.test returned a block page; the site blocks this browser");
+      expect(pauses).toStrictEqual([]);
+      expect(browser.pages[0]?.titleReads).toBe(1);
+      expect(browser.pages[0]?.requests).toStrictEqual([]);
+    });
+
+    it("fails at once when the page body carries the block marker, even under a neutral title", async () => {
+      const pauses: number[] = [];
+      const recordPause = (ms: number): Promise<void> => {
+        pauses.push(ms);
+        return Promise.resolve();
+      };
+      const browser = FakeBrowser.build({ titles: ["StatusInvest"], isBlocked: true });
+      const adapter = new BrowserHttpAdapter(
+        { allowedHosts: [HOST], launch: LAUNCH, pause: recordPause },
+        browser.launcher,
+      );
+
+      await expect(adapter.getText(PATHS_FOR_A)).rejects.toMatchObject({ status: 403 });
+      expect(pauses).toStrictEqual([]);
+      expect(browser.pages[0]?.requests).toStrictEqual([]);
+    });
+  });
+
+  describe("when the page only says it is checking the browser", () => {
+    it("keeps waiting through the waiting title, and reads the block markers only once it has passed", async () => {
+      const browser = FakeBrowser.build({ titles: [CHALLENGE_TITLE, CHALLENGE_TITLE, "StatusInvest"], isBlocked: true });
+      const adapter = new BrowserHttpAdapter({ allowedHosts: [HOST], launch: LAUNCH, pause: wait }, browser.launcher);
+
+      await expect(adapter.getText(PATHS_FOR_A)).rejects.toMatchObject({ status: 403 });
+      expect(browser.pages[0]?.titleReads).toBe(3);
     });
   });
 

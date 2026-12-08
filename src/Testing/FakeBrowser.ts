@@ -42,6 +42,7 @@ export class FakeBrowser {
           page.titleReads += 1;
           return Promise.resolve(title);
         },
+        isBlocked: () => Promise.resolve(script.isBlocked ?? false),
         fetch: (request) => {
           page.requests.push(request);
           return script.answer === undefined ? Promise.resolve(OK_ANSWER) : script.answer(request);

@@ -1,5 +1,10 @@
 export type ChallengeTitle = "Just a moment" | "Attention Required";
 
+export type PageDocument = {
+  body: { innerText: string } | null;
+  querySelector(selector: string): unknown;
+};
+
 export type BrowserLaunchOptions = {
   channel: string;
   isHeadless: boolean;
@@ -25,6 +30,7 @@ export type BrowserFetchAnswer = {
 export type BrowserPagePort = {
   goto(url: string, timeoutMs: number): Promise<void>;
   title(): Promise<string>;
+  isBlocked(): Promise<boolean>;
   fetch(request: BrowserFetchRequest): Promise<BrowserFetchAnswer>;
   close(): Promise<void>;
 };

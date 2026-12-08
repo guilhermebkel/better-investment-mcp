@@ -16,6 +16,7 @@ export type FakePage = {
 
 export type FakePageScript = {
   titles?: readonly string[];
+  isBlocked?: boolean;
   answer?: (request: BrowserFetchRequest) => Promise<BrowserFetchAnswer>;
 };
 

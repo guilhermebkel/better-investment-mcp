@@ -14,6 +14,7 @@ import type {
   BrowserRequestInit,
   BrowserSessionPort,
   ChallengeTitle,
+  PageDocument,
 } from "@/Protocols/BrowserProtocol.ts";
 import type { FieldNameToValue, HeaderNameToValue, HttpPort } from "@/Protocols/HttpProtocol.ts";
 
@@ -51,8 +52,18 @@ const fetchInPage = async (request: BrowserFetchRequest): Promise<BrowserFetchAn
   return { status: response.status, isRedirect: false, bodyBase64: btoa(binary), declaredBytes };
 };
 
+const readBlockMarkers = (): boolean => {
+  // Why: runs inside the page; the tsconfig has no DOM library, so the document is typed by PageDocument.
+  // Cloudflare's block page carries a cf-error element or the "Sorry, you have been blocked" text.
+  const pageDocument = (globalThis as unknown as { document: PageDocument }).document;
+  const text = pageDocument.body?.innerText ?? "";
+  return pageDocument.querySelector("[id*=cf-error], [class*=cf-error]") !== null
+    || text.includes("Sorry, you have been blocked");
+};
+
 export class BrowserHttpAdapter implements HttpPort {
-  static readonly CHALLENGE_TITLES: readonly ChallengeTitle[] = ["Just a moment", "Attention Required"];
+  static readonly WAITING_TITLE: ChallengeTitle = "Just a moment";
+  static readonly BLOCKED_TITLE: ChallengeTitle = "Attention Required";
   static readonly DEFAULT_CHALLENGE_TIMEOUT_MS = CHALLENGE_TIMEOUT_MS;
 
   static async start(options: BrowserLaunchOptions): Promise<BrowserSessionPort> {
@@ -89,6 +100,7 @@ export class BrowserHttpAdapter implements HttpPort {
         });
       },
       title: () => page.title(),
+      isBlocked: () => page.evaluate(readBlockMarkers),
       fetch: (request) => page.evaluate(fetchInPage, request),
       close: () => page.close(),
     };
@@ -218,14 +230,22 @@ export class BrowserHttpAdapter implements HttpPort {
     const maxPolls = this.challengeTimeoutMs / CHALLENGE_POLL_MS;
     for (let poll = 0; poll < maxPolls; poll++) {
       const title = await page.title();
-      const isChallenge = BrowserHttpAdapter.CHALLENGE_TITLES.some((marker) => title.includes(marker));
-      if (!isChallenge) {
-        return;
+      // Why: "Just a moment" is a challenge that clears by waiting; a block page does not, so it fails at once.
+      if (title.includes(BrowserHttpAdapter.WAITING_TITLE)) {
+        await this.pause(CHALLENGE_POLL_MS);
+        continue;
       }
-      await this.pause(CHALLENGE_POLL_MS);
+      if (title.includes(BrowserHttpAdapter.BLOCKED_TITLE) || (await page.isBlocked())) {
+        throw BrowserHttpAdapter.buildBlockPageError(host, "returned a block page");
+      }
+      return;
     }
-    // Why: the site's block is reported as 403, so the StatusInvest 403 policy applies; no page text is logged.
-    throw new HttpFailureError(`the browser challenge of ${host} did not pass; the site blocks this browser`, FORBIDDEN_STATUS);
+    throw BrowserHttpAdapter.buildBlockPageError(host, "did not pass its browser challenge");
+  }
+
+  private static buildBlockPageError(host: string, reason: string): HttpFailureError {
+    // Why: a site's block is reported as 403, so the StatusInvest 403 policy applies; no page text is logged.
+    return new HttpFailureError(`${host} ${reason}; the site blocks this browser`, FORBIDDEN_STATUS);
   }
 
   private async readSession(): Promise<BrowserSessionPort> {
