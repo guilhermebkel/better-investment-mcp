@@ -20,6 +20,15 @@ describe("MetricCatalogService.isFundamentalName()", () => {
   });
 });
 
+describe("MetricCatalogService.getFundamentalNames()", () => {
+  it("returns the StatusInvest names the isFundamentalName check accepts", () => {
+    const names = MetricCatalogService.getFundamentalNames();
+
+    expect(names).toContain("dividaliquida_ebitda");
+    expect(names.filter((name) => !MetricCatalogService.isFundamentalName(`${MetricCatalogService.FUNDAMENTAL_PREFIX}${name}`))).toStrictEqual([]);
+  });
+});
+
 describe("MetricCatalogService.getKnownNames()", () => {
   it("lists the closed names of the fund, macro, treasury and currency groups", () => {
     const names = MetricCatalogService.getKnownNames();

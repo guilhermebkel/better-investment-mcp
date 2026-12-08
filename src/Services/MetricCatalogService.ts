@@ -48,6 +48,10 @@ const FUNDAMENTAL_NAMES: readonly FundamentalName[] = [
 ];
 
 export class MetricCatalogService {
+  static getFundamentalNames(): readonly FundamentalName[] {
+    return FUNDAMENTAL_NAMES;
+  }
+
   static getKnownNames(): readonly string[] {
     // Why: the fundamental and statement names come from the source, so they are read from the stored data, not listed here (issue #76).
     return [

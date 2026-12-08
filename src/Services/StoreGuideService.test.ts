@@ -7,6 +7,7 @@ import type { DatabasePort } from "@/Protocols/DatabaseProtocol.ts";
 import type { StoreColumnRow } from "@/Protocols/GetGuideProtocol.ts";
 import { StoreColumnRowsSchema } from "@/Schemas/GetGuideSchema.ts";
 import { DerivedMetricService } from "@/Services/DerivedMetricService.ts";
+import { MetricCatalogService } from "@/Services/MetricCatalogService.ts";
 import { SqlGuardService } from "@/Services/SqlGuardService.ts";
 import { StoreGuideService } from "@/Services/StoreGuideService.ts";
 
@@ -118,6 +119,23 @@ describe("StoreGuideService.buildMetrics()", () => {
     expect(closedLine).toContain("fund.quota, ");
     expect(closedLine).toContain("fii.net_worth");
     expect(closedLine).not.toContain("derived.");
+  });
+
+  it("lists every fundamental name of the catalog as fundamental.<name>", () => {
+    const text = StoreGuideService.buildMetrics();
+    const names = MetricCatalogService.getFundamentalNames();
+
+    expect(names.filter((name) => !text.includes(`fundamental.${name}`))).toStrictEqual([]);
+    expect(text).toContain("fundamental.dividaliquida_ebitda");
+    expect(text).toContain("fundamental.margemebitda");
+  });
+
+  it("says which values have no field, and how a payout and a liquidity are read", () => {
+    const text = StoreGuideService.buildMetrics();
+
+    expect(text).toContain("No field holds a payout, a daily liquidity or a vacancy.");
+    expect(text).toContain("asset_dividends divided by fundamental.lpa");
+    expect(text).toContain("volume in asset_quotes");
   });
 
   it("points the CVM fallback to the sources topic", () => {

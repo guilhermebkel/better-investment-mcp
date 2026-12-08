@@ -52,11 +52,15 @@ export class StoreGuideService {
     // Why: the names a query used to read under derived.* for margins, returns and five-year growth are StatusInvest's fundamental.*; the list comes from the map the key hint reads too.
     const replacedLines = Object.entries(DerivedMetricService.REMOVED_TO_FUNDAMENTAL)
       .map(([removed, fundamental]) => `- ${removed} is ${fundamental}`);
+    const fundamentalNames = MetricCatalogService.getFundamentalNames()
+      .map((name) => `${MetricCatalogService.FUNDAMENTAL_PREFIX}${name}`);
     return [
       "Metric groups. asset_metrics.metric is group.name, compared with = or IN:",
       ...groupLines,
       `Closed names, spelled exactly as here: ${closedNames.join(", ")}.`,
       "For a margin, a return, net debt over EBIT or a five-year growth, use fundamental.* first: StatusInvest's yearly values, as_published, in percent (4.16 is 4.16%). When StatusInvest does not answer for an asset, topic sources says which of these names the CVM statements compute.",
+      `Fundamental names, the values StatusInvest publishes as they are: ${fundamentalNames.join(", ")}.`,
+      "No field holds a payout, a daily liquidity or a vacancy. A payout is asset_dividends divided by fundamental.lpa; a daily liquidity is the volume in asset_quotes. fii.net_worth is the total net worth of a FII, not per quota.",
       "Derived names that the server no longer writes, and their fundamental.* names:",
       ...replacedLines,
       "Derived metrics, computed by the server (unit, then formula):",
