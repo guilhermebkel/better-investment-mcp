@@ -9,7 +9,7 @@ For margins, returns, net debt over EBIT and five-year growth, use fundamental.*
 - derived.divida_bruta: short-term plus long-term loans (brl), at a balance sheet date.
 - derived.caixa: cash and equivalents plus short-term investments when filed (brl).
 - derived.divida_liquida: derived.divida_bruta minus derived.caixa (brl). A negative value is net cash.
-- derived.receita_cagr3, derived.lucro_cagr3: yearly growth of revenue or consolidated net income over 3 years (ratio, a fraction: 0.10 is 10%), from years only. Not written when either end is zero or negative.
+- derived.receita_cagr3, derived.lucro_cagr3: yearly growth of revenue or consolidated net income over 3 years (ratio, a fraction: 0.10 is 10%), from years only. Growth over N years needs N+1 years of statements (3 years need 4), so the default period of three years writes none: ask for the earlier year with a filter on reference_time_start, which loads from there. Not written when either end is zero or negative.
 
 The removed names map to fundamental.*: derived.margem_bruta to fundamental.margembruta, derived.margem_operacional to fundamental.margemebit (EBIT margin), derived.margem_liquida to fundamental.margemliquida, derived.roe, derived.roa, derived.divida_liquida_ebit to fundamental.dividaliquida_ebit, derived.receita_cagr5 to fundamental.receitas_cagr5, derived.lucro_cagr5 to fundamental.lucros_cagr5. A query that still asks for one gets a hint with its fundamental name.
 
@@ -22,11 +22,6 @@ Not derived: EBITDA and its margin, because the cash flow statement with depreci
 Net debt at each year end:
 \`\`\`sql
 SELECT reference_time_end, value, unit FROM asset_metrics WHERE asset_id = 'BR:stock:PETR4' AND metric = 'derived.divida_liquida' ORDER BY reference_time_end
-\`\`\`
-
-Three-year revenue growth, latest first:
-\`\`\`sql
-SELECT reference_time_start, reference_time_end, value FROM asset_metrics WHERE asset_id = 'BR:stock:PETR4' AND metric = 'derived.receita_cagr3' ORDER BY reference_time_end DESC
 \`\`\`
 
 Net margin of each year, from StatusInvest (in percent):

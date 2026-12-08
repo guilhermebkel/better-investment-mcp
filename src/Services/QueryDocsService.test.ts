@@ -218,6 +218,26 @@ describe("QueryDocsService.buildTopic()", () => {
     it("does not teach a filing_id that matches no filing (issue #76)", () => {
       expect(QueryDocsService.buildTopic("examples", [])).not.toContain("fre-1");
     });
+
+    it("says that a growth over N years needs N+1 years and how to ask for the earlier year", () => {
+      const text = QueryDocsService.buildTopic("examples", []);
+
+      expect(text).toContain("needs N+1 years of statements");
+      expect(text).toContain("filter on reference_time_start");
+    });
+
+    it("returns the growth row on the fixture store when the period starts at the earlier year", async () => {
+      const database = await DuckDbAdapter.openWriter(":memory:");
+      await DuckDbSchemaAdapter.createSchema(database);
+      await StoreFixture.seed(database);
+      // Why: the fixture growth row runs from 2021 to 2024; a filter on its start year loads that year, as the examples say.
+      const rows = await database.readRows(
+        "SELECT value FROM asset_metrics WHERE asset_id = 'BR:stock:PETR4' AND metric = 'derived.receita_cagr3' AND reference_time_start >= '2021-01-01'",
+      );
+
+      expect(rows.length).toBeGreaterThan(0);
+      database.close();
+    });
   });
 });
 
