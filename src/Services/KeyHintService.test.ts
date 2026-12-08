@@ -158,6 +158,15 @@ describe("KeyHintService.explain()", () => {
     expect(hints[0]).toContain("call get_guide with topic \"tables\".");
   });
 
+  it("gives no hint for a FRE item of the catalog that the store holds no chunk of, because the item is valid", async () => {
+    const database = await openStore();
+    await database.run("INSERT INTO asset_filing_chunks (filing_id, asset_id, document_type, section, item, page, seq, text) VALUES ('fre:BR:stock:WEGE3:156519', 'BR:stock:WEGE3', 'fre', 'FatoresRisco 4.1', '4.1', 1, 1, 'Riscos.')");
+    const hints = await new KeyHintService(database).explain([{ column: "item", values: ["6.1"] }]);
+    database.close();
+
+    expect(hints).toStrictEqual([]);
+  });
+
   it("names the stored filing_id closest to a made-up one, in the form of a real filing", async () => {
     const database = await openStore();
     await database.run("INSERT INTO asset_filings (filing_id, asset_id, document_type) VALUES ('fre:BR:stock:WEGE3:156519', 'BR:stock:WEGE3', 'fre')");
@@ -291,6 +300,32 @@ describe("KeyHintService.explainEmpty()", () => {
 
   it("gives no hint for a filter on another column", () => {
     expect(KeyHintService.explainEmpty([{ column: "asset_id", values: ["derived.roe"] }])).toStrictEqual([]);
+  });
+
+  it("says a FRE item of the catalog is valid with no text in this filing, and gives the query for its sections", () => {
+    const hints = KeyHintService.explainEmpty([
+      { column: "asset_id", values: ["BR:stock:WEGE3"] },
+      { column: "filing_id", values: ["fre:BR:stock:WEGE3:156519"] },
+      { column: "item", values: ["6.1"] },
+    ]);
+
+    expect(hints).toStrictEqual([
+      "The FRE item '6.1' is valid, but this filing has no text for it: CVM does not send the PDF of some items, so no chunk holds it. "
+      + "Its structured data may be in asset_filing_items. To list the sections of the filing, run "
+      + "SELECT section, count(*) FROM asset_filing_items WHERE asset_id = 'BR:stock:WEGE3' AND filing_id = 'fre:BR:stock:WEGE3:156519' GROUP BY section, "
+      + "then read the row_json of the section you need.",
+    ]);
+  });
+
+  it("gives the query with placeholders when the filters name no asset and no filing", () => {
+    const hints = KeyHintService.explainEmpty([{ column: "item", values: ["8.3"] }]);
+
+    expect(hints).toHaveLength(1);
+    expect(hints[0]).toContain("WHERE asset_id = '<asset_id>' AND filing_id = '<filing_id>' GROUP BY section");
+  });
+
+  it("gives no hint for an item that is not in the FRE catalog, which explain names with the closest ones", () => {
+    expect(KeyHintService.explainEmpty([{ column: "item", values: ["4.10"] }])).toStrictEqual([]);
   });
 });
 
