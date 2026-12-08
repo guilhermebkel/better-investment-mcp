@@ -1,5 +1,6 @@
 import { BrowserHttpAdapter } from "@/Adapters/Browser/BrowserHttpAdapter.ts";
 import { FallbackHttpAdapter } from "@/Adapters/Browser/FallbackHttpAdapter.ts";
+import { ScopedBrowserHttpAdapter } from "@/Adapters/Browser/ScopedBrowserHttpAdapter.ts";
 import { BcbIfDataAdapter } from "@/Adapters/Bcb/BcbIfDataAdapter.ts";
 import { GdeltAdapter } from "@/Adapters/Gdelt/GdeltAdapter.ts";
 import { ConsumidorGovAdapter } from "@/Adapters/ConsumidorGov/ConsumidorGovAdapter.ts";
@@ -28,10 +29,10 @@ import { TesouroAdapter } from "@/Adapters/Tesouro/TesouroAdapter.ts";
 import { YahooAdapter } from "@/Adapters/Yahoo/YahooAdapter.ts";
 import { YfinanceAdapter } from "@/Adapters/Yfinance/YfinanceAdapter.ts";
 import type { Env } from "@/Protocols/EnvProtocol.ts";
-import type { HttpPort } from "@/Protocols/HttpProtocol.ts";
+import type { HttpOptions, HttpPort } from "@/Protocols/HttpProtocol.ts";
 import type { VendorCatalogRuntime } from "@/Protocols/VendorCatalogProtocol.ts";
 import type { CategoryToVendors } from "@/Protocols/ProviderProtocol.ts";
-import type { BrowserLauncherPort } from "@/Protocols/BrowserProtocol.ts";
+import type { BrowserLaunchOptions, BrowserLauncherPort } from "@/Protocols/BrowserProtocol.ts";
 import { ProviderRegistryService } from "@/Services/ProviderRegistryService.ts";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -50,41 +51,57 @@ const BROWSER_PROFILE_DIRECTORY = "investment-mcp-browser-profile";
 
 export class VendorCatalogService {
   static buildStatusInvestHttp(env: Env, launcher?: BrowserLauncherPort): HttpPort {
-    // Why: the default is auto (ADR 0048): plain HTTP first; off disables the browser and on forces it for StatusInvest.
+    return VendorCatalogService.buildStatusInvestWith(env, VendorCatalogService.buildSharedBrowser(env, launcher));
+  }
+
+  static buildSharedBrowser(env: Env, launcher?: BrowserLauncherPort): BrowserHttpAdapter {
+    // Why: one browser serves every source with a fallback, because two browsers cannot open the same persistent profile (ADR 0048).
+    return new BrowserHttpAdapter({
+      allowedHosts: [StatusInvestAdapter.HOST, IbgeSectorAdapter.HOST, B3ListingAdapter.HOST],
+      maxBytes: IBGE_MAX_RESPONSE_BYTES,
+      timeoutMs: IBGE_TIMEOUT_MS,
+      launch: VendorCatalogService.buildBrowserLaunch(env),
+    }, launcher);
+  }
+
+  static buildStatusInvestWith(env: Env, browser: BrowserHttpAdapter): HttpPort {
+    return VendorCatalogService.buildVendorHttp(env, browser, { allowedHosts: [StatusInvestAdapter.HOST] }, true);
+  }
+
+  static buildVendorHttp(
+    env: Env,
+    browser: BrowserHttpAdapter,
+    options: HttpOptions,
+    isBrowserForced = false,
+  ): HttpPort {
+    // Why: a source with a fallback reads plain HTTP first and the browser only after a 403 (ADR 0048). off disables the browser;
+    // on forces it, and only for a source that asks for it (StatusInvest).
+    const scoped = new ScopedBrowserHttpAdapter(browser, options);
+    const buildWithFallback = (): HttpPort => new FallbackHttpAdapter(new HttpAdapter(options), scoped);
     const browserModeToHttpBuilder: Record<NonNullable<Env["INVESTMENT_MCP_BROWSER"]>, () => HttpPort> = {
-      off: () => VendorCatalogService.buildPlainStatusInvestHttp(),
-      on: () => VendorCatalogService.buildStatusInvestBrowser(env, launcher),
-      // Why: mode auto (ADR 0048) keeps the plain HTTP adapter and reads through the browser only after a 403.
-      auto: () => new FallbackHttpAdapter(
-        VendorCatalogService.buildPlainStatusInvestHttp(),
-        VendorCatalogService.buildStatusInvestBrowser(env, launcher),
-      ),
+      off: () => new HttpAdapter(options),
+      on: () => (isBrowserForced ? scoped : buildWithFallback()),
+      auto: buildWithFallback,
     };
     return browserModeToHttpBuilder[env.INVESTMENT_MCP_BROWSER ?? DEFAULT_BROWSER_MODE]();
   }
 
-  private static buildPlainStatusInvestHttp(): HttpAdapter {
-    return new HttpAdapter({ allowedHosts: [StatusInvestAdapter.HOST] });
-  }
-
-  private static buildStatusInvestBrowser(env: Env, launcher?: BrowserLauncherPort): BrowserHttpAdapter {
+  private static buildBrowserLaunch(env: Env): BrowserLaunchOptions {
     const cacheDir = env.INVESTMENT_MCP_CACHE_DIR ?? tmpdir();
     const profileDir = env.INVESTMENT_MCP_BROWSER_PROFILE_DIR ?? join(cacheDir, BROWSER_PROFILE_DIRECTORY);
     const executablePath = env.INVESTMENT_MCP_BROWSER_EXECUTABLE_PATH;
-    return new BrowserHttpAdapter({
-      allowedHosts: [StatusInvestAdapter.HOST],
-      launch: {
-        channel: env.INVESTMENT_MCP_BROWSER_CHANNEL ?? DEFAULT_BROWSER_CHANNEL,
-        isHeadless: env.INVESTMENT_MCP_BROWSER_HEADLESS ?? false,
-        profileDir,
-        ...(executablePath === undefined ? {} : { executablePath }),
-        args: env.INVESTMENT_MCP_BROWSER_ARGS ?? [],
-      },
-    }, launcher);
+    return {
+      channel: env.INVESTMENT_MCP_BROWSER_CHANNEL ?? DEFAULT_BROWSER_CHANNEL,
+      isHeadless: env.INVESTMENT_MCP_BROWSER_HEADLESS ?? false,
+      profileDir,
+      ...(executablePath === undefined ? {} : { executablePath }),
+      args: env.INVESTMENT_MCP_BROWSER_ARGS ?? [],
+    };
   }
 
   static buildRuntime(env: Env, launcher?: BrowserLauncherPort): VendorCatalogRuntime {
     // Why: the adapters are built here, in a service, because the entry points in src/Setup/ never import an adapter.
+    const sharedBrowser = VendorCatalogService.buildSharedBrowser(env, launcher);
     const yahooHttp = new HttpAdapter({ allowedHosts: YahooAdapter.HOSTS, headers: YahooAdapter.HEADERS });
     const bcbHttp = new HttpAdapter({ allowedHosts: [BcbAdapter.HOST] });
     const cvmHttp = new HttpAdapter({
@@ -118,7 +135,7 @@ export class VendorCatalogService {
       timeoutMs: BcbFocusAdapter.TIMEOUT_MS,
     });
     // Why: one ticker-to-CNPJ lookup serves every CVM adapter, so the company list is read once for all of them.
-    const b3Http = new HttpAdapter({ allowedHosts: [B3ListingAdapter.HOST] });
+    const b3Http = VendorCatalogService.buildVendorHttp(env, sharedBrowser, { allowedHosts: [B3ListingAdapter.HOST] });
     const b3Listing = new B3ListingAdapter(b3Http);
     const consumidorGovHttp = new HttpAdapter({
       allowedHosts: [ConsumidorGovAdapter.HOST],
@@ -135,7 +152,7 @@ export class VendorCatalogService {
       maxBytes: GDELT_MAX_RESPONSE_BYTES,
       timeoutMs: GDELT_TIMEOUT_MS,
     });
-    const ibgeHttp = new HttpAdapter({
+    const ibgeHttp = VendorCatalogService.buildVendorHttp(env, sharedBrowser, {
       allowedHosts: [IbgeSectorAdapter.HOST],
       maxBytes: IBGE_MAX_RESPONSE_BYTES,
       timeoutMs: IBGE_TIMEOUT_MS,
@@ -151,7 +168,7 @@ export class VendorCatalogService {
     const cvmTicker = new CvmTickerAdapter(cvmHttp, CvmAdapter.BASE_URL, undefined, findFundCnpj);
     // Why: the company names are read by the registry and by the proceedings, so one instance serves both.
     const cvmRegistry = new CvmRegistryAdapter(cvmHttp, cvmTicker.resolveCnpj);
-    const statusInvestHttp = VendorCatalogService.buildStatusInvestHttp(env, launcher);
+    const statusInvestHttp = VendorCatalogService.buildStatusInvestWith(env, sharedBrowser);
     const catalog: CategoryToVendors = {
       ...ProviderRegistryService.buildEmptyCatalog(),
       quotes: {
@@ -194,10 +211,8 @@ export class VendorCatalogService {
     return {
       catalog,
       close: async () => {
-        // Why: only the browser holds a process of its own; the HTTP adapters hold no connection between calls.
-        if (statusInvestHttp instanceof BrowserHttpAdapter || statusInvestHttp instanceof FallbackHttpAdapter) {
-          await statusInvestHttp.close();
-        }
+        // Why: only the browser holds a process of its own; it is closed once here, for every source that shares it.
+        await sharedBrowser.close();
       },
     };
   }

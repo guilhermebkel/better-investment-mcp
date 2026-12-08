@@ -124,15 +124,3 @@ describe("FallbackHttpAdapter.getText()", () => {
     });
   });
 });
-
-describe("FallbackHttpAdapter.close()", () => {
-  it("closes the browser session that a fallback opened", async () => {
-    const browser = FakeBrowser.build();
-    const adapter = buildFallback(buildPrimary(new HttpFailureError(FORBIDDEN_DETAILS, 403)), browser.launcher);
-    await adapter.getText(URL_FOR_A);
-
-    await adapter.close();
-
-    expect(browser.sessionCloses).toBe(1);
-  });
-});

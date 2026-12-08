@@ -1,4 +1,3 @@
-import type { BrowserHttpAdapter } from "@/Adapters/Browser/BrowserHttpAdapter.ts";
 import { BrowserUnavailableError } from "@/Errors/BrowserUnavailableError.ts";
 import { HttpFailureError } from "@/Errors/HttpFailureError.ts";
 import type { FieldNameToValue, HeaderNameToValue, HttpPort } from "@/Protocols/HttpProtocol.ts";
@@ -10,9 +9,9 @@ const UNAVAILABLE_HINT = "the browser fallback is unavailable: install it with `
 
 export class FallbackHttpAdapter implements HttpPort {
   private readonly primary: HttpPort;
-  private readonly browser: BrowserHttpAdapter;
+  private readonly browser: HttpPort;
 
-  constructor(primary: HttpPort, browser: BrowserHttpAdapter) {
+  constructor(primary: HttpPort, browser: HttpPort) {
     this.primary = primary;
     this.browser = browser;
   }
@@ -42,10 +41,6 @@ export class FallbackHttpAdapter implements HttpPort {
 
   downloadToFile(url: string, filePath: string): Promise<number> {
     return this.primary.downloadToFile(url, filePath);
-  }
-
-  async close(): Promise<void> {
-    await this.browser.close();
   }
 
   private async callWithFallback<Value>(

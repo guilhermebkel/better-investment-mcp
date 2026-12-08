@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
-import { BrowserHttpAdapter } from "@/Adapters/Browser/BrowserHttpAdapter.ts";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FallbackHttpAdapter } from "@/Adapters/Browser/FallbackHttpAdapter.ts";
+import { ScopedBrowserHttpAdapter } from "@/Adapters/Browser/ScopedBrowserHttpAdapter.ts";
 import { HttpAdapter } from "@/Adapters/Http/HttpAdapter.ts";
+import { HttpRefusedError } from "@/Errors/HttpRefusedError.ts";
+import { B3ListingAdapter } from "@/Adapters/B3/B3ListingAdapter.ts";
+import { IbgeSectorAdapter } from "@/Adapters/Ibge/IbgeSectorAdapter.ts";
 import { RawEnvSchema } from "@/Schemas/EnvSchema.ts";
 import { VendorCatalogService } from "@/Services/VendorCatalogService.ts";
 import { FakeBrowser } from "@/Testing/FakeBrowser.ts";
@@ -38,10 +41,10 @@ describe("VendorCatalogService.buildStatusInvestHttp()", () => {
   });
 
   describe("when INVESTMENT_MCP_BROWSER is on", () => {
-    it("returns the browser adapter, which starts no browser until it is asked to read", () => {
+    it("returns the scoped browser adapter, which starts no browser until it is asked to read", () => {
       const env = RawEnvSchema.parse({ INVESTMENT_MCP_BROWSER: "on" });
 
-      expect(VendorCatalogService.buildStatusInvestHttp(env)).toBeInstanceOf(BrowserHttpAdapter);
+      expect(VendorCatalogService.buildStatusInvestHttp(env)).toBeInstanceOf(ScopedBrowserHttpAdapter);
     });
 
     it("launches the executable path and the arguments from the environment", async () => {
@@ -96,6 +99,94 @@ describe("VendorCatalogService.buildRuntime()", () => {
 
       expect(browser.launches).toStrictEqual([]);
       expect(browser.sessionCloses).toBe(0);
+    });
+  });
+});
+
+describe("VendorCatalogService.buildVendorHttp()", () => {
+  const IBGE_URL = `https://${IbgeSectorAdapter.HOST}/v3/agregados/6449`;
+  const B3_URL = `https://${B3ListingAdapter.HOST}/listed/indexes`;
+  const ELEVEN_BYTES_BASE64 = "aGVsbG8gd29ybGQ=";
+
+  const stubVendorFetch = (): ReturnType<typeof vi.fn> => {
+    const fetchMock = vi.fn(() => Promise.resolve(new Response("", { status: 403 })));
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  describe("when two sources with a fallback both get a 403", () => {
+    it("reads both through one shared browser, which starts once", async () => {
+      stubVendorFetch();
+      const run = FakeBrowser.build();
+      const env = RawEnvSchema.parse({});
+      const browser = VendorCatalogService.buildSharedBrowser(env, run.launcher);
+      const ibge = VendorCatalogService.buildVendorHttp(env, browser, { allowedHosts: [IbgeSectorAdapter.HOST] });
+      const b3 = VendorCatalogService.buildVendorHttp(env, browser, { allowedHosts: [B3ListingAdapter.HOST] });
+
+      await expect(ibge.getText(IBGE_URL)).resolves.toBe("ok");
+      await expect(b3.getText(B3_URL)).resolves.toBe("ok");
+
+      expect(run.launches).toHaveLength(1);
+      expect(run.pages).toHaveLength(2);
+    });
+  });
+
+  describe("when a source asks for a host outside its own list", () => {
+    it("refuses it without starting the browser", async () => {
+      stubVendorFetch();
+      const run = FakeBrowser.build();
+      const env = RawEnvSchema.parse({});
+      const browser = VendorCatalogService.buildSharedBrowser(env, run.launcher);
+      const ibge = VendorCatalogService.buildVendorHttp(env, browser, { allowedHosts: [IbgeSectorAdapter.HOST] });
+
+      await expect(ibge.getText(B3_URL)).rejects.toBeInstanceOf(HttpRefusedError);
+      expect(run.launches).toHaveLength(0);
+    });
+  });
+
+  describe("when the browser answer is larger than the source's limit", () => {
+    it("refuses it", async () => {
+      stubVendorFetch();
+      const answer = { status: 200, isRedirect: false, bodyBase64: ELEVEN_BYTES_BASE64 };
+      const run = FakeBrowser.build({ answer: () => Promise.resolve(answer) });
+      const env = RawEnvSchema.parse({});
+      const browser = VendorCatalogService.buildSharedBrowser(env, run.launcher);
+      const ibge = VendorCatalogService.buildVendorHttp(env, browser, {
+        allowedHosts: [IbgeSectorAdapter.HOST],
+        maxBytes: 4,
+      });
+
+      await expect(ibge.getBytes(IBGE_URL)).rejects.toBeInstanceOf(HttpRefusedError);
+    });
+  });
+
+  describe("when INVESTMENT_MCP_BROWSER is off", () => {
+    it("keeps the 403 and starts no browser", async () => {
+      stubVendorFetch();
+      const run = FakeBrowser.build();
+      const env = RawEnvSchema.parse({ INVESTMENT_MCP_BROWSER: "off" });
+      const browser = VendorCatalogService.buildSharedBrowser(env, run.launcher);
+      const ibge = VendorCatalogService.buildVendorHttp(env, browser, { allowedHosts: [IbgeSectorAdapter.HOST] });
+
+      await expect(ibge.getText(IBGE_URL)).rejects.toMatchObject({ status: 403 });
+      expect(run.launches).toHaveLength(0);
+    });
+  });
+
+  describe("when INVESTMENT_MCP_BROWSER is on", () => {
+    it("reads StatusInvest through the browser and never through plain HTTP", async () => {
+      const fetchMock = stubVendorFetch();
+      const run = FakeBrowser.build();
+      const env = RawEnvSchema.parse({ INVESTMENT_MCP_BROWSER: "on" });
+      const browser = VendorCatalogService.buildSharedBrowser(env, run.launcher);
+      const statusInvest = VendorCatalogService.buildStatusInvestWith(env, browser);
+
+      await expect(statusInvest.getText("https://statusinvest.com.br/fii/getcaixa")).resolves.toBe("ok");
+      expect(fetchMock).not.toHaveBeenCalled();
     });
   });
 });

@@ -238,12 +238,12 @@ Each category has a default, so a query works with no provider variable. A secon
 | `INVESTMENT_MCP_NEWS_PROVIDER` | `BR:gdelt` | News articles by term, from GDELT DOC 2.0, the last 3 months (ADR 0041). |
 | `INVESTMENT_MCP_FUND_PROVIDER` | `BR:cvm` | Fund registry, daily figures and holdings, keyed by CNPJ. |
 
-### Browser for StatusInvest (optional)
+### Browser fallback (optional)
 
-StatusInvest answers the server with a Cloudflare challenge. On your own machine you can let a local browser pass it. The browser is off by default, and the server then behaves as before.
+A plain request goes first. When StatusInvest, IBGE SIDRA or B3 (listed) answers it with a 403, the server reads the page through a local browser, if one is installed. Without one, the 403 is returned with a hint. Whether you need the browser depends on how those sites answer your address: it is tested on your machine, and the result is not promised for every address. The default is `auto`.
 
 1. The package lists `patchright` as an optional dependency (`pnpm install` installs it). Install the browser once, where the server runs: `npx patchright install chrome`.
-2. Set `INVESTMENT_MCP_BROWSER=on`. A window opens on the first StatusInvest load and stays open while the server runs.
+2. Nothing else to set: the default `auto` starts the browser on the first 403, and a window opens then and stays open while the server runs. Set `INVESTMENT_MCP_BROWSER=off` to disable it, or `on` to force it for StatusInvest.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
