@@ -1,8 +1,12 @@
 import type { BrowserHttpAdapter } from "@/Adapters/Browser/BrowserHttpAdapter.ts";
+import { BrowserUnavailableError } from "@/Errors/BrowserUnavailableError.ts";
 import { HttpFailureError } from "@/Errors/HttpFailureError.ts";
 import type { FieldNameToValue, HeaderNameToValue, HttpPort } from "@/Protocols/HttpProtocol.ts";
 
 const FORBIDDEN_STATUS = 403;
+// Why: the caller keeps the vendor's 403; the hint says how to enable the fallback, and names no path or environment value.
+const UNAVAILABLE_HINT = "the browser fallback is unavailable: install it with `npx patchright install chrome`, "
+  + "or set INVESTMENT_MCP_BROWSER_EXECUTABLE_PATH; set INVESTMENT_MCP_BROWSER=off to silence this";
 
 export class FallbackHttpAdapter implements HttpPort {
   private readonly primary: HttpPort;
@@ -53,7 +57,18 @@ export class FallbackHttpAdapter implements HttpPort {
       return await primaryCall();
     } catch (error) {
       if (error instanceof HttpFailureError && error.status === FORBIDDEN_STATUS) {
-        return browserCall();
+        return await this.readThroughBrowser(browserCall);
+      }
+      throw error;
+    }
+  }
+
+  private async readThroughBrowser<Value>(browserCall: () => Promise<Value>): Promise<Value> {
+    try {
+      return await browserCall();
+    } catch (error) {
+      if (error instanceof BrowserUnavailableError) {
+        throw new HttpFailureError(`the vendor answered with status ${FORBIDDEN_STATUS}; ${UNAVAILABLE_HINT}`, FORBIDDEN_STATUS);
       }
       throw error;
     }

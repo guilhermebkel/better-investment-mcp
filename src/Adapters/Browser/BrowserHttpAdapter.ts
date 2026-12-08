@@ -3,6 +3,7 @@ import { BrowserUnavailableError } from "@/Errors/BrowserUnavailableError.ts";
 import { HttpFailureError } from "@/Errors/HttpFailureError.ts";
 import { HttpRefusedError } from "@/Errors/HttpRefusedError.ts";
 import { HttpAdapter } from "@/Adapters/Http/HttpAdapter.ts";
+import { LogUtil } from "@/Utils/LogUtil.ts";
 import type {
   BrowserFetchAnswer,
   BrowserFetchRequest,
@@ -123,6 +124,8 @@ export class BrowserHttpAdapter implements HttpPort {
   private readonly pause: (ms: number) => Promise<void>;
   private readonly originToPage = new Map<string, BrowserPagePort>();
   private session: Promise<BrowserSessionPort> | undefined;
+  // Why: once the browser failed to start, the process does not try again; every read then gets the unavailable error at once.
+  private isUnavailable = false;
   private turn: Promise<void> = Promise.resolve();
 
   constructor(
@@ -249,9 +252,16 @@ export class BrowserHttpAdapter implements HttpPort {
   }
 
   private async readSession(): Promise<BrowserSessionPort> {
+    if (this.isUnavailable) {
+      throw new BrowserUnavailableError();
+    }
     if (this.session === undefined) {
+      // Why: the event is logged once per process, because a failed start is not retried (see isUnavailable).
+      LogUtil.logInfo("browser_launch");
       const starting = this.launcher(this.launchOptions).catch((): never => {
         this.session = undefined;
+        this.isUnavailable = true;
+        LogUtil.logWarn("browser_unavailable", { reason: "launch_failed" });
         throw new BrowserUnavailableError();
       });
       this.session = starting;
