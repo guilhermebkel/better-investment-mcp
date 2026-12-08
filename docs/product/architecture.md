@@ -8,10 +8,11 @@ An MCP server that gives an AI agent data on Brazilian assets (US stocks later):
 
 ## Tools
 
-Three tools are read-only (`docs/adr/0003-all-data-is-read-through-one-sql-tool.md`), and one sends a notice (`docs/adr/0028-load-callback-to-a-url-the-agent-gives.md`):
+Four tools are read-only (`docs/adr/0003-all-data-is-read-through-one-sql-tool.md`, amended by `docs/adr/0053-query-reference-tool-and-instructions-send-the-agent-to-it.md`), and one sends a notice (`docs/adr/0028-load-callback-to-a-url-the-agent-gives.md`):
 
-- `get_overview`: what the server has, the tables, the filter rule, what is loaded now, and the usage notice.
-- `get_guide`: one topic at a time (`sql`, `search`, `sources`, `limits`) with examples that run.
+- `get_query_docs`: the reference of `query_sql` in seven parts (tables, metrics, examples, practices, failures, loading, gaps), read one part at a time.
+- `get_overview`: what the server has, the tables, what is loaded now, and the usage notice.
+- `get_guide`: one topic at a time (`sql`, `search`, `sources`, `limits`, `fre`, `analysis`, `derived`) with examples that run.
 - `query_sql`: one `SELECT` over the tables below.
 
 The skeleton is built in issue #2, the final texts in issue #13.

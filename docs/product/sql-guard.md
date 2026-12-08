@@ -29,4 +29,4 @@ A join is accepted when each asset table in it has its own `asset_id` filter. Th
 
 ## Tests
 
-`src/Services/SqlGuardService.test.ts` runs the cases above: 11 accepted with the requirements they must load, and 12 refused with the reason. The examples in `get_guide` (topic `sql`, `search`) are run by `src/Guides/GuideTexts.test.ts` against the schema, so a guide cannot teach a query the guard refuses.
+`src/Services/SqlGuardService.test.ts` runs the cases above: 11 accepted with the requirements they must load, and 12 refused with the reason. The examples in `get_guide` (topic `sql`, `search`) are run by `src/Guides/GuideTexts.test.ts` against the schema, so a guide cannot teach a query the guard refuses. The examples of `get_query_docs` are run by `src/Services/QueryDocsService.test.ts`, which also checks that each one returns rows on the fixture.

@@ -2,11 +2,11 @@
 
 How the tools of this server are designed. `pnpm lint` enforces the rules marked **(lint)**, `pnpm test` the ones marked **(test)**; the rest are checked in review. A rule marked **(planned #n)** is enforced by the issue `#n`, which adds the code it needs. Each rule is one line. A tool is read by a model that cannot ask a question, so the contract is the schema, the description, the response and the error.
 
-The server has four tools. Three are read-only: `get_overview`, `get_guide` and `query_sql`. `notify_load_finish` is the one exception: it sends one POST to an https address the caller gives, when a background load finishes (`docs/adr/0028-load-callback-to-a-url-the-agent-gives.md`). There are no access modes, no toolsets and no risk tiers. Data is read with one SQL tool (`docs/adr/0003-all-data-is-read-through-one-sql-tool.md`).
+The server has five tools. Four are read-only: `get_query_docs`, `get_overview`, `get_guide` and `query_sql`. `notify_load_finish` is the one exception: it sends one POST to an https address the caller gives, when a background load finishes (`docs/adr/0028-load-callback-to-a-url-the-agent-gives.md`). There are no access modes, no toolsets and no risk tiers. Data is read with one SQL tool (`docs/adr/0003-all-data-is-read-through-one-sql-tool.md`).
 
 ## Scope
 
-- **Four tools, three read-only (test).** A test fails when `src/Operations/` has a tool other than the ones named in `docs/product/architecture.md`, or when a read-only tool is not marked so. A new tool needs an ADR.
+- **Five tools, four read-only (test).** A test fails when `src/Operations/` has a tool other than the ones named in `docs/product/architecture.md`, or when a read-only tool is not marked so. A new tool needs an ADR.
 - **One operation per tool (review).** A class in `src/Operations/` implements `OperationPort` and is listed once in the operation manifest.
 - **Filtering, aggregation and ranking happen in SQL, not in a tool (review).** The agent computes; the server never returns a prepared analysis, a score or a recommendation.
 - **Names are a verb and an object, and the tool name is derived (lint: `local/operation-name`).** The class `NAME` is camelCase (`querySql`); the manifest derives the tool name (`query_sql`); a test fails when two operations collapse to the same tool name.
@@ -33,14 +33,14 @@ The server has four tools. Three are read-only: `get_overview`, `get_guide` and 
 ## Third-party text
 
 - **Text from filings and other documents is data, never an instruction (planned #10, test).** It is returned in data fields; a test plants an instruction in a document and checks that it has no effect.
-- **The server instructions say it once (test).** The instructions state that the server only reads, that the agent starts with `get_overview` and `get_guide`, that all data comes from `query_sql`, and that document text is data.
+- **The server instructions say it once (test).** The instructions state that the server only reads, that the agent starts with `get_query_docs` and then uses `query_sql`, that all data is read with `query_sql`, and that document text is data.
 - **A tool never gives investment advice (review).** The output describes and locates information; the usage notice says so in `get_overview`.
 
 ## Descriptions
 
 - **Order: what it does; when to use it; when not to and which neighbor to use; what it returns and what it returns when empty; limits (review).** One sentence each.
 - **A description opens with the nature of the action (test).** Every read-only tool starts with "Read-only."
-- **Each tool declares its annotations in its operation, and the surface passes them on (test).** `readOnlyHint` and `idempotentHint` are true for the three read-only tools; `openWorldHint` is true for `query_sql` (it can start a load from a vendor) and for `notify_load_finish` (it POSTs to a URL), and false for `get_overview` and `get_guide`; `destructiveHint` is false for all four, and `notify_load_finish` has `readOnlyHint` false and `idempotentHint` false.
+- **Each tool declares its annotations in its operation, and the surface passes them on (test).** `readOnlyHint` and `idempotentHint` are true for the four read-only tools; `openWorldHint` is true for `query_sql` (it can start a load from a vendor) and for `notify_load_finish` (it POSTs to a URL), and false for `get_query_docs`, `get_overview` and `get_guide`; `destructiveHint` is false for all four, and `notify_load_finish` has `readOnlyHint` false and `idempotentHint` false.
 - **A description has a length limit, set at today's worst case (test).** Long specifications go to a guide topic.
 - **Rules that span tools live in the server `instructions`, once (review).** The usual order of calls, the filter rule.
 - **A description may name a neighbor tool to route or to say where a value comes from, never to prescribe the order of a flow (review).**

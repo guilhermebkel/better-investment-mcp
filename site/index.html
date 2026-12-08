@@ -689,14 +689,15 @@ footer { padding-block: 48px 56px; color: var(--text-3); font-size: var(--fs-sm)
 <section class="sec" id="tools">
   <div class="container toolsgrid">
     <div data-reveal>
-      <h2>Four tools. <span>Three only read.</span></h2>
+      <h2>Five tools. <span>Four only read.</span></h2>
       <p class="lede">Nothing in the server changes anything outside its own cache file, except one notice: `notify_load_finish` sends a POST to an https address you give when a background load finishes (ADR 0028). That rule lives in code with a test, not in a prompt.</p>
     </div>
     <div class="tools" data-reveal data-delay="80">
-      <div class="tool"><code>get_overview</code><p>The server's usage notice, the tables, and what is loaded now. Call it first.</p></div>
-      <div class="tool"><code>get_guide</code><p>A short guide for one topic of <code>query_sql</code>: sql, search, sources or limits.</p></div>
+      <div class="tool"><code>get_query_docs</code><p>The reference of <code>query_sql</code>: its tables, metrics, examples, refusals and known gaps, one part at a time.</p></div>
+      <div class="tool"><code>get_overview</code><p>The server's usage notice, the tables, and what is loaded now.</p></div>
+      <div class="tool"><code>get_guide</code><p>A short guide for one topic of <code>query_sql</code>: sql, search, sources, limits, fre, analysis or derived.</p></div>
       <div class="tool tool--main"><code>query_sql</code><p>One <code>SELECT</code> over the data tables, with the filter rule enforced by the SQL guard.</p></div>
-      <div class="tools__foot"><span>tools/list &rarr; <span class="num">3</span> tools</span><span>no write tool exists</span></div>
+      <div class="tools__foot"><span>tools/list &rarr; <span class="num">5</span> tools</span><span>no write tool exists</span></div>
     </div>
   </div>
 </section>
