@@ -76,20 +76,23 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
     let rows: Record<string, unknown>[];
     let keyHints: string[];
     let hasDerived: boolean;
+    let hasUnknownAsset: boolean;
     try {
       rows = await reader.readRows(input.sql);
       hasDerived = await QuerySqlOperation.hasDerivedRows(reader, rows, verdict.filters);
       // Why: a partial answer (a load still pending) does not say that a key or a derived metric is wrong; the hints wait for the complete answer.
-      keyHints = await new KeyHintService(reader).explain(verdict.filters, { isLoadPending: !isSettled });
+      const keyHinter = new KeyHintService(reader);
+      keyHints = await keyHinter.explain(verdict.filters, { isLoadPending: !isSettled });
       if (rows.length === 0 && isSettled) {
         keyHints = [...keyHints, ...KeyHintService.explainEmpty(verdict.filters)];
       }
+      hasUnknownAsset = rows.length === 0 && (await keyHinter.findUnknownAssetIds(verdict.filters)).length > 0;
     } catch (error) {
       return { isError: true, message: `The query failed: ${QuerySqlOperation.describeError(error)}` };
     } finally {
       reader.close();
     }
-    const state = { pending: isSettled ? undefined : job, keyHints, hasDerived };
+    const state = { pending: isSettled ? undefined : job, keyHints, hasDerived, hasUnknownAsset };
     return QuerySqlOperation.answer(input.sql, rows, loaded, state);
   }
 
@@ -101,9 +104,10 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
       pending: LoadJob | undefined;
       keyHints: string[];
       hasDerived: boolean;
+      hasUnknownAsset: boolean;
     },
   ): OperationResult {
-    const { pending, keyHints, hasDerived } = state;
+    const { pending, keyHints, hasDerived, hasUnknownAsset } = state;
     const plainRows = rows.map(convertRow);
     // Why: the rows are in the text, which every client shows; the structured content carries only the counts and the report, so the rows are not sent twice.
     const limited = new OutputLimitService().limit(plainRows.map((row) => JSON.stringify(row)));
@@ -121,7 +125,8 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
       QuerySqlOperation.describePending(pending, rows.length),
       QuerySqlOperation.describeRows(rows.length, limited.returnedRows, loaded),
       QuerySqlOperation.describePeriodicity(rows.length, loaded),
-      QuerySqlOperation.describePeriods(loaded),
+      // Why: the period a load wrote for an unknown asset would read as if the asset exists, so it is left out when the hint says the asset is unknown.
+      hasUnknownAsset ? "" : QuerySqlOperation.describePeriods(loaded),
       QuerySqlOperation.describeScans(loaded),
       QuerySqlOperation.describeIndexFailures(loaded),
       QuerySqlOperation.describeDerivedFundamentals(loaded, hasDerived),

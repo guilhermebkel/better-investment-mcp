@@ -21,6 +21,8 @@ const BR_MARKET = "BR";
 const PETR4_TICKER = "PETR4";
 const QUOTE_DATE = "2026-11-06";
 const PETR4_ASSET_ID = "BR:stock:PETR4";
+const UNKNOWN_ASSET_ID = "BR:stock:NAOEXISTE";
+const NOT_KNOWN_HINT = "is not a known asset_id";
 const PETR4_QUOTE = {
   asset_id: PETR4_ASSET_ID,
   reference_time_start: QUOTE_DATE,
@@ -289,6 +291,8 @@ describe("QuerySqlOperation.execute()", () => {
         { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_DIR: directory, INVESTMENT_MCP_CACHE_TTL_SECONDS: 60 },
         () => START_MS,
       );
+      // Why: the asset is known to the store (its registry row is written by the registry load); the empty month is the only gap.
+      await store.writer.run(`INSERT INTO asset (asset_id, market, asset_type, code) VALUES ('${PETR4_ASSET_ID}', 'BR', 'stock', 'PETR4')`);
       const loader = {
         ensure: () => Promise.resolve([{
           market: BR_MARKET,
@@ -312,6 +316,71 @@ describe("QuerySqlOperation.execute()", () => {
       expect(answer.isError).toBe(false);
       expect(answer.message).toContain("0 rows.");
       expect(answer.message).toContain(`Published periodicity: ${PERIODICITY}.`);
+      expect(answer.message).toContain(`Reference period loaded: ${MONTH_START} to ${MONTH_END}.`);
+    });
+
+    it("does not say a period was loaded for an asset the store does not know, and names the unknown asset (L2)", async () => {
+      const directory = mkdtempSync(TEMP_PREFIX);
+      vi.spyOn(process.stderr, "write").mockReturnValue(true);
+      const store = await StoreService.open(
+        { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_DIR: directory, INVESTMENT_MCP_CACHE_TTL_SECONDS: 60 },
+        () => START_MS,
+      );
+      // Why: a load of an unknown ticker writes its run; the run and the coverage it makes are no proof that the asset exists.
+      await store.writer.run(`INSERT INTO load_runs (run_id, category, asset_id, source, started_at, finished_at, expires_at, rows_read) VALUES ('run-na', 'statements', '${UNKNOWN_ASSET_ID}', 'cvm', now(), now(), now(), 0)`);
+      const loader = {
+        ensure: () => Promise.resolve([{
+          market: BR_MARKET,
+          ticker: "NAOEXISTE",
+          category: "statements" as const,
+          status: "loaded" as const,
+          isFallback: false,
+          rowsWritten: 0,
+          requestedPeriod: { from: MONTH_START, to: MONTH_END },
+          periodicity: PERIODICITY,
+        }]),
+      };
+      const operation = new QuerySqlOperation({
+        loader,
+        guard: new SqlGuardService(store.writer),
+        openReader: () => store.openReader(),
+      });
+      const answer = await operation.execute({ sql: MONTH_SQL.replace(PETR4_ASSET_ID, UNKNOWN_ASSET_ID) });
+      store.close();
+      rmSync(directory, { recursive: true, force: true });
+      expect(answer.message).toContain(`asset_id '${UNKNOWN_ASSET_ID}' is not a known asset_id.`);
+      expect(answer.message).not.toContain("Reference period loaded");
+    });
+
+    it("says the period loaded for an asset that has only its filings in the store, with no hint (regression of G1)", async () => {
+      const directory = mkdtempSync(TEMP_PREFIX);
+      vi.spyOn(process.stderr, "write").mockReturnValue(true);
+      const store = await StoreService.open(
+        { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_DIR: directory, INVESTMENT_MCP_CACHE_TTL_SECONDS: 60 },
+        () => START_MS,
+      );
+      await store.writer.run(`INSERT INTO asset_filings (filing_id, asset_id, document_type) VALUES ('fre-petr', '${PETR4_ASSET_ID}', 'fre')`);
+      const loader = {
+        ensure: () => Promise.resolve([{
+          market: BR_MARKET,
+          ticker: PETR4_TICKER,
+          category: "statements" as const,
+          status: "loaded" as const,
+          isFallback: false,
+          rowsWritten: 0,
+          requestedPeriod: { from: MONTH_START, to: MONTH_END },
+          periodicity: PERIODICITY,
+        }]),
+      };
+      const operation = new QuerySqlOperation({
+        loader,
+        guard: new SqlGuardService(store.writer),
+        openReader: () => store.openReader(),
+      });
+      const answer = await operation.execute({ sql: MONTH_SQL });
+      store.close();
+      rmSync(directory, { recursive: true, force: true });
+      expect(answer.message).not.toContain(NOT_KNOWN_HINT);
       expect(answer.message).toContain(`Reference period loaded: ${MONTH_START} to ${MONTH_END}.`);
     });
   });
@@ -600,7 +669,7 @@ describe("QuerySqlOperation.execute()", () => {
     store.close();
     rmSync(directory, { recursive: true, force: true });
 
-    expect(result.message).not.toContain("is not a known asset_id");
+    expect(result.message).not.toContain(NOT_KNOWN_HINT);
   });
 
   it("gives the asset_id hint once the load has settled and the asset is still missing", async () => {
@@ -621,7 +690,7 @@ describe("QuerySqlOperation.execute()", () => {
     store.close();
     rmSync(directory, { recursive: true, force: true });
 
-    expect(result.message).toContain("is not a known asset_id");
+    expect(result.message).toContain(NOT_KNOWN_HINT);
   });
 
   it("carries neither loadingId nor retryAfterSeconds when no load is running (AC4)", async () => {

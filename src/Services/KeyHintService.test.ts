@@ -4,6 +4,9 @@ import { DuckDbSchemaAdapter } from "@/Adapters/DuckDb/DuckDbSchemaAdapter.ts";
 import type { DatabasePort } from "@/Protocols/DatabaseProtocol.ts";
 import { KeyHintService } from "@/Services/KeyHintService.ts";
 
+const VALE3_ID = "BR:stock:VALE3";
+const NAO_EXISTE_ID = "BR:stock:NAOEXISTE";
+const FILING_VALE3_SQL = `INSERT INTO asset_filings (filing_id, asset_id, document_type) VALUES ('fre-vale', '${VALE3_ID}', 'fre')`;
 const METRICS_TOPIC_CALL = "call get_guide with topic \"metrics\".";
 
 const openStore = async (): Promise<DatabasePort> => {
@@ -23,11 +26,31 @@ describe("KeyHintService.explain()", () => {
 
   it("gives no hint for a ticker that has filings but no row in asset or asset_metrics (a load that filled only its filings)", async () => {
     const database = await openStore();
-    await database.run("INSERT INTO asset_filings (filing_id, asset_id, document_type) VALUES ('fre-vale', 'BR:stock:VALE3', 'fre')");
-    const hints = await new KeyHintService(database).explain([{ column: "asset_id", values: ["BR:stock:VALE3"] }]);
+    await database.run(FILING_VALE3_SQL);
+    const hints = await new KeyHintService(database).explain([{ column: "asset_id", values: [VALE3_ID] }]);
     database.close();
 
     expect(hints).toStrictEqual([]);
+  });
+
+  it("gives a hint for a ticker with no data, though its load run and its coverage were written by the load that found nothing", async () => {
+    const database = await openStore();
+    await database.run(`INSERT INTO load_runs (run_id, category, asset_id, source, started_at, finished_at, expires_at, rows_read) VALUES ('run-1', 'quotes', '${NAO_EXISTE_ID}', 'yahoo', now(), now(), now(), 0)`);
+    const hints = await new KeyHintService(database).explain([{ column: "asset_id", values: [NAO_EXISTE_ID] }]);
+    database.close();
+
+    expect(hints).toHaveLength(1);
+    expect(hints[0]).toContain(`asset_id '${NAO_EXISTE_ID}' is not a known asset_id.`);
+  });
+
+  it("finds the unknown ticker and not the one that has its filings, when both were loaded", async () => {
+    const database = await openStore();
+    await database.run("INSERT INTO load_runs (run_id, category, asset_id, source, started_at, finished_at, expires_at, rows_read) VALUES ('run-2', 'filings', 'BR:stock:VALE3', 'cvm', now(), now(), now(), 1)");
+    await database.run("INSERT INTO asset_filings (filing_id, asset_id, document_type) VALUES ('fre-vale', 'BR:stock:VALE3', 'fre')");
+    const unknown = await new KeyHintService(database).findUnknownAssetIds([{ column: "asset_id", values: ["BR:stock:VALE3", NAO_EXISTE_ID] }]);
+    database.close();
+
+    expect(unknown).toStrictEqual([NAO_EXISTE_ID]);
   });
 
   it("gives no hint for a ticker that has only a chunk of a filing", async () => {
@@ -60,7 +83,10 @@ describe("KeyHintService.explain()", () => {
     );
     database.close();
 
-    expect(names).toStrictEqual(schemaTables.map((row) => String(row.name)).toSorted());
+    // Why: the load run and the coverage view are left out on purpose; they are no proof that an asset has data.
+    const excluded: readonly string[] = KeyHintService.NOT_ASSET_DATA_TABLES;
+    const dataTables = schemaTables.map((row) => String(row.name)).filter((name) => !excluded.includes(name));
+    expect(names).toStrictEqual(dataTables.toSorted());
     expect(names).toStrictEqual(expect.arrayContaining(["asset", "asset_metrics", "asset_filings", "asset_filing_chunks", "asset_quotes"]));
   });
 

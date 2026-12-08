@@ -47,7 +47,15 @@ export class KeyHintService {
 
   // Why: a key is first looked up with one filter that stops at the first row; the list of stored names is read only for a key that is not found.
   // Why: an asset_id is looked up in every table that has the column (a filing, a chunk, a quote, a dividend...), so a key of a ticker with filings only is known; the tables are read from the schema each time, so a table added later is covered without a list here.
-  static readonly ASSET_ID_TABLES_SQL = "SELECT table_name AS name FROM information_schema.columns WHERE column_name = 'asset_id' AND table_schema = 'main' GROUP BY table_name ORDER BY table_name";
+  // Why: a load run and the coverage view name an asset whether or not the vendor had any data for it (a load of an unknown ticker writes its run), so they are no proof that the asset exists; only the data tables are.
+  static readonly NOT_ASSET_DATA_TABLES: readonly ("asset_coverage" | "load_runs")[] = ["asset_coverage", "load_runs"];
+  static readonly ASSET_ID_TABLES_SQL = KeyHintService.buildAssetIdTablesSql();
+
+  private static buildAssetIdTablesSql(): string {
+    const excluded = KeyHintService.NOT_ASSET_DATA_TABLES.map((table) => `'${table}'`).join(", ");
+    return "SELECT table_name AS name FROM information_schema.columns WHERE column_name = 'asset_id' AND table_schema = 'main' "
+      + `AND table_name NOT IN (${excluded}) GROUP BY table_name ORDER BY table_name`;
+  }
 
   static readonly COLUMN_TO_LOOKUP_SQL: Readonly<Record<Exclude<KeyColumn, "asset_id">, string>> = {
     metric: "SELECT 1 AS found FROM asset_metrics WHERE metric = ? LIMIT 1",
@@ -69,6 +77,13 @@ export class KeyHintService {
 
   constructor(reader: DatabasePort) {
     this.reader = reader;
+  }
+
+  async findUnknownAssetIds(filters: readonly Constraint[]): Promise<string[]> {
+    const pairs = KeyHintService.readPairs(filters).filter((pair) => pair.column === "asset_id");
+    // Why: an answer that is empty for an asset the store does not know is explained by the hint, so the answer does not say that a period was loaded for it.
+    const verdicts = await Promise.all(pairs.map(async (pair) => ({ pair, isKnown: await this.isKnown(pair) })));
+    return verdicts.filter((verdict) => !verdict.isKnown).map((verdict) => verdict.pair.value);
   }
 
   async explain(filters: readonly Constraint[], options: { isLoadPending?: boolean } = {}): Promise<string[]> {
