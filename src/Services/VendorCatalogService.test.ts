@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BrowserHttpAdapter } from "@/Adapters/Browser/BrowserHttpAdapter.ts";
+import { FallbackHttpAdapter } from "@/Adapters/Browser/FallbackHttpAdapter.ts";
 import { HttpAdapter } from "@/Adapters/Http/HttpAdapter.ts";
 import { RawEnvSchema } from "@/Schemas/EnvSchema.ts";
 import { VendorCatalogService } from "@/Services/VendorCatalogService.ts";
@@ -13,6 +14,16 @@ describe("VendorCatalogService.buildStatusInvestHttp()", () => {
       const env = RawEnvSchema.parse({});
 
       expect(VendorCatalogService.buildStatusInvestHttp(env)).toBeInstanceOf(HttpAdapter);
+    });
+  });
+
+  describe("when INVESTMENT_MCP_BROWSER is auto", () => {
+    it("returns the fallback adapter, which starts no browser until a read gets a 403", () => {
+      const browser = FakeBrowser.build();
+      const env = RawEnvSchema.parse({ INVESTMENT_MCP_BROWSER: "auto" });
+
+      expect(VendorCatalogService.buildStatusInvestHttp(env, browser.launcher)).toBeInstanceOf(FallbackHttpAdapter);
+      expect(browser.launches).toHaveLength(0);
     });
   });
 

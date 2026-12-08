@@ -1,4 +1,5 @@
 import { BrowserHttpAdapter } from "@/Adapters/Browser/BrowserHttpAdapter.ts";
+import { FallbackHttpAdapter } from "@/Adapters/Browser/FallbackHttpAdapter.ts";
 import { BcbIfDataAdapter } from "@/Adapters/Bcb/BcbIfDataAdapter.ts";
 import { GdeltAdapter } from "@/Adapters/Gdelt/GdeltAdapter.ts";
 import { ConsumidorGovAdapter } from "@/Adapters/ConsumidorGov/ConsumidorGovAdapter.ts";
@@ -50,9 +51,23 @@ const BROWSER_PROFILE_DIRECTORY = "investment-mcp-browser-profile";
 export class VendorCatalogService {
   static buildStatusInvestHttp(env: Env, launcher?: BrowserLauncherPort): HttpPort {
     // Why: the browser is opt-in (ADR 0048): off by default, the StatusInvest adapter gets the same HttpAdapter as before.
-    if (env.INVESTMENT_MCP_BROWSER !== "on") {
-      return new HttpAdapter({ allowedHosts: [StatusInvestAdapter.HOST] });
-    }
+    const browserModeToHttpBuilder: Record<NonNullable<Env["INVESTMENT_MCP_BROWSER"]>, () => HttpPort> = {
+      off: () => VendorCatalogService.buildPlainStatusInvestHttp(),
+      on: () => VendorCatalogService.buildStatusInvestBrowser(env, launcher),
+      // Why: mode auto (ADR 0048) keeps the plain HTTP adapter and reads through the browser only after a 403.
+      auto: () => new FallbackHttpAdapter(
+        VendorCatalogService.buildPlainStatusInvestHttp(),
+        VendorCatalogService.buildStatusInvestBrowser(env, launcher),
+      ),
+    };
+    return browserModeToHttpBuilder[env.INVESTMENT_MCP_BROWSER ?? "off"]();
+  }
+
+  private static buildPlainStatusInvestHttp(): HttpAdapter {
+    return new HttpAdapter({ allowedHosts: [StatusInvestAdapter.HOST] });
+  }
+
+  private static buildStatusInvestBrowser(env: Env, launcher?: BrowserLauncherPort): BrowserHttpAdapter {
     const cacheDir = env.INVESTMENT_MCP_CACHE_DIR ?? tmpdir();
     const profileDir = env.INVESTMENT_MCP_BROWSER_PROFILE_DIR ?? join(cacheDir, BROWSER_PROFILE_DIRECTORY);
     const executablePath = env.INVESTMENT_MCP_BROWSER_EXECUTABLE_PATH;
@@ -180,7 +195,7 @@ export class VendorCatalogService {
       catalog,
       close: async () => {
         // Why: only the browser holds a process of its own; the HTTP adapters hold no connection between calls.
-        if (statusInvestHttp instanceof BrowserHttpAdapter) {
+        if (statusInvestHttp instanceof BrowserHttpAdapter || statusInvestHttp instanceof FallbackHttpAdapter) {
           await statusInvestHttp.close();
         }
       },

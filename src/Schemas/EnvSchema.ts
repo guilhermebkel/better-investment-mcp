@@ -44,7 +44,7 @@ const parsePositiveInteger = (name: string, defaultValue: number) => z
   });
 
 const BrowserModeSchema = OptionalTextSchema.pipe(
-  z.enum(["off", "on"], { error: "INVESTMENT_MCP_BROWSER must be off or on." }).optional(),
+  z.enum(["off", "on", "auto"], { error: "INVESTMENT_MCP_BROWSER must be off, on or auto." }).optional(),
 ).transform((mode) => mode ?? "off");
 
 const BrowserChannelSchema = OptionalTextSchema.transform((channel) => channel ?? DEFAULT_BROWSER_CHANNEL);

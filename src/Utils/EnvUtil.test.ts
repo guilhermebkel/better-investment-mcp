@@ -153,10 +153,16 @@ describe("EnvUtil.read()", () => {
       expect(EnvUtil.read().INVESTMENT_MCP_BROWSER).toBe("on");
     });
 
-    it("refuses a browser mode other than off or on and names the variable", () => {
+    it("accepts the auto mode, which reads through the browser only after a 403", () => {
+      vi.stubEnv("INVESTMENT_MCP_BROWSER", "auto");
+
+      expect(EnvUtil.read().INVESTMENT_MCP_BROWSER).toBe("auto");
+    });
+
+    it("refuses a browser mode other than off, on or auto and names the variable", () => {
       vi.stubEnv("INVESTMENT_MCP_BROWSER", "maybe");
 
-      expect(() => EnvUtil.read()).toThrow(/INVESTMENT_MCP_BROWSER must be off or on\./);
+      expect(() => EnvUtil.read()).toThrow(/INVESTMENT_MCP_BROWSER must be off, on or auto\./);
     });
 
     it("refuses a headless value other than true or false and names the variable", () => {
