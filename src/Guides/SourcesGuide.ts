@@ -35,7 +35,7 @@ Each gap says what to do about it.
 
 - A renamed or merged ticker has no link to its successor, and its history does not continue into the new ticker. Query the old ticker and the new one as two assets, and say in the answer that the series are separate.
 - A paper FII (one that holds CRIs) has no table of CRIs or issuers. Search its management report for the portfolio text: a search_chunks query inside query_sql with document_type 'management_report' (topic search).
-- EBITDA is not derived: depreciation is in the cash flow statement, which the server does not load. Use EBIT (statement.dre_con.3_05), or fundamental.dividaliquida_ebit for net debt over EBIT, and say that EBITDA is missing.
+- EBITDA is not derived by the server: depreciation is in the cash flow statement, which the server does not load. StatusInvest publishes fundamental.margemebitda, fundamental.ev_ebitda and fundamental.dividaliquida_ebitda; read those first. Only when StatusInvest does not answer for the stock is EBITDA missing: then use EBIT (statement.dre_con.3_05), or fundamental.dividaliquida_ebit for net debt over EBIT, and say that EBITDA is missing.
 - Banks and insurers get no derived.* rows, because they file other account codes. Use fundamental.* and read the statement lines of their own codes.
 - A fundamental computed from the CVM statements covers only the names of topic metrics: no EBITDA, enterprise value, P/E, asset turnover or anything that needs a price. Read StatusInvest's value when it is there.
 

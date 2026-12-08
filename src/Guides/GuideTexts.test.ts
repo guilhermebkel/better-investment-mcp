@@ -165,4 +165,13 @@ describe("GuideTexts.build()", () => {
   it.each(["renamed or merged ticker", "paper FII", "EBITDA", "Banks and insurers"])("names the known gap: %s", (gap) => {
     expect(readText("sources")).toContain(gap);
   });
+
+  it.each(["fundamental.margemebitda", "fundamental.ev_ebitda", "fundamental.dividaliquida_ebitda"])("gives %s as the EBITDA name StatusInvest publishes, in sources and derived", (name) => {
+    expect(readText("sources")).toContain(name);
+    expect(readText("derived")).toContain(name);
+  });
+
+  it("says EBITDA is missing only when StatusInvest does not answer", () => {
+    expect(readText("sources")).toContain("Only when StatusInvest does not answer for the stock is EBITDA missing");
+  });
 });

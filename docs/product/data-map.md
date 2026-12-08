@@ -120,7 +120,7 @@ Investor relations content is found by `category` and `category_type`, not by `d
 
 ### Sector and index metrics
 
-Derived metrics (`derived.*`) are computed from the consolidated `statement.*` rows of the same asset, in the same load, and rewritten on each statements load; they are not fetched. They hold only the debt, cash and three-year growth that StatusInvest does not publish (ADR 0054, amending ADR 0051); the names, formulas and the removed names' `fundamental.*` equivalents are in the `derived` guide topic. EBITDA is not derived, and banks and insurers get none.
+Derived metrics (`derived.*`) are computed from the consolidated `statement.*` rows of the same asset, in the same load, and rewritten on each statements load; they are not fetched. They hold only the debt, cash and three-year growth that StatusInvest does not publish (ADR 0054, amending ADR 0051); the names, formulas and the removed names' `fundamental.*` equivalents are in the `derived` guide topic. EBITDA is not derived: StatusInvest publishes its margin, EV/EBITDA and net debt over EBITDA as `fundamental.*` names, and only the CVM fallback has none. Banks and insurers get no derived rows.
 
 Sector (`BR:sector:<CNAE code>`) and index membership are rows of `asset_metrics`, in the groups `sector` and `index`. `sector.companies`: the number of companies of a CNAE 2.0 class, unit `count`, one row per year (IBGE table 6449, ADR 0030). `index.isee`, `index.ico2`, `index.idvr` and `index.gptw`: the weight of a stock in a B3 index, unit `percent`, dated with the portfolio date (ADR 0031). `sector.producer_price_index` is not built.
 

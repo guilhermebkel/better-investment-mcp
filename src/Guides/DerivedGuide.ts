@@ -17,7 +17,7 @@ A growth is a fraction (0.10 is 10%). It is not written when either end is zero 
 
 Each row has the period it covers in reference_time_start and reference_time_end, the unit, and the version of the statement it comes from.
 
-Not derived: EBITDA. Banks and insurers get no derived rows. Topic sources lists these gaps.
+EBITDA is not derived by the server. StatusInvest publishes fundamental.margemebitda, fundamental.ev_ebitda and fundamental.dividaliquida_ebitda, so use those. Banks and insurers get no derived rows. Topic sources lists these gaps.
 
 ## Examples
 
