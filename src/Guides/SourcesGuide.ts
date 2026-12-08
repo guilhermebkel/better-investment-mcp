@@ -17,6 +17,7 @@ Each answer says what was loaded, with its period and the error if any.
 - Bank size (BCB IF.data, quarterly, ODbL, attribution Banco Central do Brasil, IFData): banking.total_assets and banking.credit_portfolio (brl), and their _share (percent of the file), for a listed bank's group, linked by the CNPJ root.
 - News (GDELT DOC 2.0, the last 3 months): BR:news:<TERM>; a term can match other companies. Use must cite the GDELT Project with a link to gdeltproject.org.
 - Sanctioning proceedings (CVM, ODbL): a defendant is linked to a stock only when its name equals the company's name or previous legal name; no other match is made.
+- Sanctions (CGU, CEIS and CNEP): linked to a stock by the 8-digit CNPJ root, so branches are included. Licence not yet confirmed.
 - Analyst consensus (price targets, recommendations, earnings estimates): not available. No free official source publishes it, and Yahoo's terms allow personal use only. The BCB Focus survey covers macro expectations, not companies.
 - Margins against international peers: not available, because the server has no foreign company data.
 - Macro series and PTAX exchange rates: BCB open data. Market expectations (Focus): BCB open data.
