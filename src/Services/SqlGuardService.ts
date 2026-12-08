@@ -143,6 +143,14 @@ export class SqlGuardService implements SqlGuardPort {
     chunk_search: "chunk_search holds the text of every filing with no asset column, so it cannot be filtered. Read the text with search_chunks(query, asset_id, document_type, section, mode).",
   };
 
+  static describeRefusedFunction(name: string): string {
+    // Why: the refusal names the macro that reads the chunk text with its filters, so the agent is not left with a table it cannot use.
+    if (name.toLowerCase() === "chunk_search") {
+      return "chunk_search(...) is not available in query_sql. Read the text of the filings with search_chunks(query, asset_id, document_type, section, mode), a table macro inside query_sql. For the keywords, call get_guide with topic \"search\".";
+    }
+    return `${name}(...) is not available in query_sql yet. Read the table it reads instead, with its filters.`;
+  }
+
   static readonly MAX_ASSETS = 50;
   static readonly GUIDE_POINTER = "For the filters, call get_guide with topic \"tables\"; for the syntax, topic \"sql\".";
 
@@ -311,8 +319,7 @@ export class SqlGuardService implements SqlGuardPort {
         return;
       }
       if (tableFunction.success) {
-        problems.push(`${tableFunction.data.function.function_name}(...) is not available in query_sql yet. `
-          + "Read the table it reads instead, with its filters.");
+        problems.push(SqlGuardService.describeRefusedFunction(tableFunction.data.function.function_name));
       }
     };
     visit(Reflect.get(select as object, "from_table"));

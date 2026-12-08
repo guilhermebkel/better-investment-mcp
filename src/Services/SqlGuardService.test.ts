@@ -133,6 +133,13 @@ describe("SqlGuardService.checkSql()", () => {
   });
 
   describe("when the query is refused", () => {
+    it("names search_chunks and the search topic when the chunk_search function is called", async () => {
+      const verdict = await guard.checkSql("SELECT text FROM chunk_search('dividendos', 'BR:stock:PETR4', 'fre', NULL, 'text')");
+
+      expect(verdict.isAccepted).toBe(false);
+      expect(JSON.stringify(verdict)).toContain("chunk_search(...) is not available in query_sql. Read the text of the filings with search_chunks(query, asset_id, document_type, section, mode), a table macro inside query_sql. For the keywords, call get_guide with topic \\\"search\\\".");
+    });
+
     it.each(REFUSED)("refuses %s and says why", async (_name, sql, fragment) => {
       const verdict = await guard.checkSql(sql);
 
