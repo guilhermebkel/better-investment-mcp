@@ -38,7 +38,7 @@ export class DerivedMetricService {
     current_assets: "statement.bpa_con.1_01",
     current_liabilities: "statement.bpp_con.2_01",
     equity: "statement.bpp_con.2_03",
-    equity_controllers: "statement.bpp_con.2_03_01",
+    equity_non_controlling: "statement.bpp_con.2_03_09",
     cash: "statement.bpa_con.1_01_01",
     short_investments: "statement.bpa_con.1_01_02",
     short_term_loans: "statement.bpp_con.2_01_04",
@@ -107,14 +107,15 @@ export class DerivedMetricService {
       const values = annual.lineToValue;
       const stock = endToStock.get(annual.end);
       const netDebt = DerivedMetricService.readNetDebt(stock?.lineToValue);
+      const controllersEquity = DerivedMetricService.readControllersEquity(stock?.lineToValue);
       const named: NamedFallbackValue[] = [
         ["margemliquida", DerivedMetricService.readPercent(values.net_income_controllers, values.revenue)],
         ["margembruta", DerivedMetricService.readPercent(values.gross_profit, values.revenue)],
         ["margemebit", DerivedMetricService.readPercent(values.ebit, values.revenue)],
-        ["roe", DerivedMetricService.readPercent(values.net_income_controllers, stock?.lineToValue.equity_controllers)],
+        ["roe", DerivedMetricService.readPercent(values.net_income_controllers, controllersEquity)],
         ["liquidezcorrente", DerivedMetricService.readRatio(stock?.lineToValue.current_assets, stock?.lineToValue.current_liabilities)],
         ["dividaliquida_ebit", DerivedMetricService.readRatio(netDebt, values.ebit)],
-        ["dividaliquida_patrimonioliquido", DerivedMetricService.readRatio(netDebt, stock?.lineToValue.equity)],
+        ["dividaliquida_patrimonioliquido", DerivedMetricService.readRatio(netDebt, controllersEquity)],
       ];
       return named.flatMap(([name, value]) => {
         return value === undefined ? [] : [DerivedMetricService.buildFallbackRow(name, annual, value)];
@@ -240,6 +241,14 @@ export class DerivedMetricService {
       return undefined;
     }
     return values.cash + (values.short_investments ?? NO_AMOUNT);
+  }
+
+  private static readControllersEquity(values: StatementPeriod["lineToValue"] | undefined): number | undefined {
+    // Why: StatusInvest's equity is the controllers' share: the total equity (2.03) less the share of non-controlling holders (2.03.09); the line 2.03.01 is the share capital, not the equity. A missing 2.03.09 is no share of others, so it counts as zero.
+    if (values?.equity === undefined) {
+      return undefined;
+    }
+    return values.equity - (values.equity_non_controlling ?? NO_AMOUNT);
   }
 
   private static readNetDebt(values: StatementPeriod["lineToValue"] | undefined): number | undefined {

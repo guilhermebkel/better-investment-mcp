@@ -138,7 +138,7 @@ describe("LoaderService.ensure()", () => {
       ["statement.bpp_con.2_01_04", 100],
       ["statement.bpp_con.2_02_01", 300],
       ["statement.bpp_con.2_03", 800],
-      ["statement.bpp_con.2_03_01", 600],
+      ["statement.bpp_con.2_03_09", 200],
     ];
 
     const buildStatementRow = (metric: string, value: number, date: string, start: string): ProviderRow => ({
@@ -226,7 +226,8 @@ describe("LoaderService.ensure()", () => {
       expect(readValue("fundamental.margemebit")).toBe(20);
       expect(readValue("fundamental.liquidezcorrente")).toBe(2);
       expect(readValue("fundamental.dividaliquida_ebit")).toBeCloseTo(1.75, 10);
-      expect(readValue("fundamental.dividaliquida_patrimonioliquido")).toBeCloseTo(0.4375, 10);
+      // Why: the net debt (350) over the controllers' equity (800 less the non-controlling 200), not over the total equity (ADR 0055).
+      expect(readValue("fundamental.dividaliquida_patrimonioliquido")).toBeCloseTo(350 / 600, 10);
       expect(readValue("fundamental.roe")).toBeCloseTo((100 / 600) * 100, 10);
       expect(rows.map((row) => row.unit)).toStrictEqual(rows.map(() => DERIVED_FROM_CVM_UNIT));
     });

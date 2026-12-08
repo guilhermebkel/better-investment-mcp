@@ -9,7 +9,7 @@ export type DerivedUnit = "ratio" | "brl";
 
 export type StatementLineName
   = "revenue" | "gross_profit" | "ebit" | "net_income" | "net_income_controllers"
-    | "current_assets" | "current_liabilities" | "equity" | "equity_controllers"
+    | "current_assets" | "current_liabilities" | "equity" | "equity_non_controlling"
     | "cash" | "short_investments" | "short_term_loans" | "long_term_loans";
 
 export type FallbackFundamentalName

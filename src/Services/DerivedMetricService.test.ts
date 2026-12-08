@@ -197,7 +197,7 @@ describe("DerivedMetricService.computeFundamentals()", () => {
       buildLine("current_assets", YEAR_END, YEAR_END, 500),
       buildLine("current_liabilities", YEAR_END, YEAR_END, 250),
       buildLine("equity", YEAR_END, YEAR_END, 800),
-      buildLine("equity_controllers", YEAR_END, YEAR_END, 600),
+      buildLine("equity_non_controlling", YEAR_END, YEAR_END, 200),
       buildLine("revenue", FIVE_YEAR_BASE_START, FIVE_YEAR_BASE_END, 250),
       buildLine("net_income_controllers", FIVE_YEAR_BASE_START, FIVE_YEAR_BASE_END, 25),
     ];
@@ -227,11 +227,66 @@ describe("DerivedMetricService.computeFundamentals()", () => {
     const lines = [
       ...buildYearLines(YEAR_START, YEAR_END, REVENUE),
       buildLine("net_income_controllers", YEAR_START, YEAR_END, 100),
-      buildLine("equity_controllers", YEAR_END, YEAR_END, -40),
+      buildLine("equity", YEAR_END, YEAR_END, -40),
     ];
     const rows = DerivedMetricService.computeFundamentals(lines);
 
     expect(readFundamental(rows, "roe")).toBeUndefined();
+  });
+
+  // Why: the WEGE3 figures are the filed values of CVM for 2024 and 2025 (R$), in the DFP; the published StatusInvest ROE is 27.21 and 36.61.
+  describe("with the WEGE3 statements of 2024 and 2025", () => {
+    const WEGE_2024_END = "2024-12-31";
+    const WEGE_2025_START = "2025-01-01";
+    const WEGE_2025_END = "2025-12-31";
+    const WEGE_2024_EQUITY = 23_125_217_000;
+    const WEGE_2024_NON_CONTROLLING = 920_996_000;
+    const WEGE_2024_NET_INCOME_CONTROLLERS = 6_042_593_000;
+    const WEGE_2025_EQUITY = 18_553_364_000;
+    const WEGE_2025_NON_CONTROLLING = 1_136_179_000;
+    const WEGE_2025_NET_INCOME_CONTROLLERS = 6_376_219_000;
+    // Why: the net debt that gives the published ratio, -0.198 over the controllers' equity: a cash of 4.4 bi with no loans, the round value of the WEGE3 net debt in 2024.
+    const WEGE_2024_CASH = 4_400_000_000;
+    const WEGE_2024_CONSOLIDATED_RATIO = -0.1903;
+    const WEGE_2024_PUBLISHED_RATIO = -0.198;
+    const WEGE_PRECISION = 3;
+    const ROE_DIGITS = 2;
+
+    const readWege = (lines: StatementLine[], name: string, end: string): number | undefined => {
+      return DerivedMetricService.computeFundamentals(lines)
+        .find((row) => row.metric === `${FUNDAMENTAL_PREFIX}${name}` && row.end === end)?.value;
+    };
+
+    it("computes the ROE over the controllers' equity, as StatusInvest does (27.21 and 36.61)", () => {
+      const lines = [
+        buildLine("net_income_controllers", YEAR_START, WEGE_2024_END, WEGE_2024_NET_INCOME_CONTROLLERS),
+        buildLine("equity", WEGE_2024_END, WEGE_2024_END, WEGE_2024_EQUITY),
+        buildLine("equity_non_controlling", WEGE_2024_END, WEGE_2024_END, WEGE_2024_NON_CONTROLLING),
+        buildLine("net_income_controllers", WEGE_2025_START, WEGE_2025_END, WEGE_2025_NET_INCOME_CONTROLLERS),
+        buildLine("equity", WEGE_2025_END, WEGE_2025_END, WEGE_2025_EQUITY),
+        buildLine("equity_non_controlling", WEGE_2025_END, WEGE_2025_END, WEGE_2025_NON_CONTROLLING),
+      ];
+
+      const roe2024 = readWege(lines, "roe", WEGE_2024_END);
+      const roe2025 = readWege(lines, "roe", WEGE_2025_END);
+
+      expect(roe2024).toBeCloseTo(27.21, ROE_DIGITS);
+      expect(roe2025).toBeCloseTo(36.61, ROE_DIGITS);
+    });
+
+    it("computes the net debt over the controllers' equity, as StatusInvest does (-0.198), not over the total equity", () => {
+      const lines = [
+        buildLine("net_income_controllers", YEAR_START, WEGE_2024_END, WEGE_2024_NET_INCOME_CONTROLLERS),
+        buildLine("equity", WEGE_2024_END, WEGE_2024_END, WEGE_2024_EQUITY),
+        buildLine("equity_non_controlling", WEGE_2024_END, WEGE_2024_END, WEGE_2024_NON_CONTROLLING),
+        buildLine("cash", WEGE_2024_END, WEGE_2024_END, WEGE_2024_CASH),
+        buildLine("short_term_loans", WEGE_2024_END, WEGE_2024_END, 0),
+      ];
+      const ratio = readWege(lines, "dividaliquida_patrimonioliquido", WEGE_2024_END);
+
+      expect(ratio).toBeCloseTo(WEGE_2024_PUBLISHED_RATIO, WEGE_PRECISION);
+      expect(ratio).not.toBeCloseTo(WEGE_2024_CONSOLIDATED_RATIO, WEGE_PRECISION);
+    });
   });
 });
 
