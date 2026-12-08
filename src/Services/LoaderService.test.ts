@@ -232,6 +232,17 @@ describe("LoaderService.ensure()", () => {
       expect(rows.map((row) => row.unit)).toStrictEqual(rows.map(() => DERIVED_FROM_CVM_UNIT));
     });
 
+    it("keeps the StatusInvest failure as a warning on the CVM entry, and the load is not failed", async () => {
+      const [entry] = await buildLoader().ensure([FUNDAMENTALS_REQUIREMENT]);
+
+      expect(entry).toMatchObject({
+        status: "loaded",
+        isDerivedFromCvm: true,
+        warning: "statusinvest failed (Error): StatusInvest answered 403",
+      });
+      expect(entry).not.toHaveProperty("error");
+    });
+
     it("never replaces a StatusInvest answer: a load that answered computes nothing and calls no statements", async () => {
       statusInvest = new FakeProvider({
         category: "fundamentals",

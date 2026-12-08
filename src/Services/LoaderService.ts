@@ -166,6 +166,7 @@ export class LoaderService implements LoaderPort {
       source: result.source,
       isFallback: result.isFallback,
       ...LoaderService.buildDerivedFlag(result),
+      ...LoaderService.buildWarning(result),
       rowsWritten: result.rowsWritten,
       ...(period === undefined ? {} : { period }),
       ...error,
@@ -493,6 +494,10 @@ export class LoaderService implements LoaderPort {
     return result.isDerivedFromCvm === true ? { isDerivedFromCvm: true } : {};
   }
 
+  private static buildWarning(result: CacheLoadResult): { warning?: string } {
+    return result.warning === undefined ? {} : { warning: result.warning };
+  }
+
   private static isFundamentalFallbackDue(requirement: Requirement, fetched: FetchOutcome): boolean {
     // Why: a fundamental that StatusInvest does not answer (a failure, or no row for the asset) is computed from the CVM statements under the same name (ADR 0055); a load that answered is never replaced.
     if (requirement.category !== "fundamentals") {
@@ -550,11 +555,13 @@ export class LoaderService implements LoaderPort {
         window,
       );
       await this.store.cache.finishRun(runId, { rowsRead: outcome.rowsWritten });
+      // Why: the StatusInvest failure is a warning beside the CVM rows, not an error: the rows are written and the load is not failed (ADR 0055).
       return {
         rowsWritten: outcome.rowsWritten,
         source: LoaderService.CVM_DERIVED_SOURCE,
         isFallback: false,
         isDerivedFromCvm: true,
+        warning: primaryError,
       };
     } catch (error) {
       const errorMessage = LoaderService.describe(error);

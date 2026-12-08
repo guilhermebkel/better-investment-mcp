@@ -7,7 +7,7 @@ import type { LoadJob, LoadJobRegistry } from "@/Protocols/LoadJobProtocol.ts";
 import { LoadJobService } from "@/Services/LoadJobService.ts";
 import { KeyHintService } from "@/Services/KeyHintService.ts";
 import { OutputLimitService } from "@/Services/OutputLimitService.ts";
-import { DERIVED_FROM_CVM_UNIT, PROVISIONAL_FALLBACK_NOTE } from "@/Services/DerivedMetricService.ts";
+import { DERIVED_FROM_CVM_UNIT, DerivedMetricService, PROVISIONAL_FALLBACK_NOTE } from "@/Services/DerivedMetricService.ts";
 import { MetricCatalogService } from "@/Services/MetricCatalogService.ts";
 import type { DatabasePort } from "@/Protocols/DatabaseProtocol.ts";
 import type { Constraint, DataTable } from "@/Protocols/SqlGuardProtocol.ts";
@@ -94,7 +94,9 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
     }
     const isReadingEventsOnly = verdict.requirements.length > 0
       && verdict.requirements.every((requirement) => QuerySqlOperation.EVENT_TABLES.includes(requirement.table));
-    const state = { pending: isSettled ? undefined : job, keyHints, hasDerived, hasUnknownAsset, isReadingEventsOnly };
+    const metrics = QuerySqlOperation.filterValues(verdict.filters, "metric");
+    const pending = isSettled ? undefined : job;
+    const state = { pending, keyHints, hasDerived, hasUnknownAsset, isReadingEventsOnly, metrics };
     return QuerySqlOperation.answer(input.sql, rows, loaded, state);
   }
 
@@ -108,9 +110,10 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
       hasDerived: boolean;
       hasUnknownAsset: boolean;
       isReadingEventsOnly: boolean;
+      metrics: string[];
     },
   ): OperationResult {
-    const { pending, keyHints, hasDerived, hasUnknownAsset, isReadingEventsOnly } = state;
+    const { pending, keyHints, hasDerived, hasUnknownAsset, isReadingEventsOnly, metrics } = state;
     // Why: "no events in that period" is a plausible reason only for an empty event table with no other explanation; for a metric name or a key that is unknown, the hint is the reason.
     const shouldShowEmptyNote = rows.length === 0 && isReadingEventsOnly && keyHints.length === 0;
     const plainRows = rows.map(convertRow);
@@ -134,7 +137,7 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
       hasUnknownAsset ? "" : QuerySqlOperation.describePeriods(loaded, shouldShowEmptyNote),
       QuerySqlOperation.describeScans(loaded),
       QuerySqlOperation.describeIndexFailures(loaded),
-      QuerySqlOperation.describeDerivedFundamentals(loaded, hasDerived),
+      QuerySqlOperation.describeDerivedFundamentals(loaded, hasDerived, metrics),
       QuerySqlOperation.describeFundTables(sql, rows.length),
       keyHints.map((hint) => ` ${hint}`).join(""),
       QuerySqlOperation.describeCut(limited),
@@ -243,7 +246,7 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
     return `${pages}${attachments}`;
   }
 
-  private static describeDerivedFundamentals(loaded: LoadedEntry[], hasDerived: boolean): string {
+  private static describeDerivedFundamentals(loaded: LoadedEntry[], hasDerived: boolean, metrics: string[]): string {
     // Why: a fundamental computed from the CVM statements carries the same name as StatusInvest's, so the answer says when its rows are in the answer (ADR 0055, which amends ADR 0020); the rows decide, not only the load of this call, because a later read of a cached fallback row has no load.
     const isFromLoad = loaded.some((entry) => entry.isDerivedFromCvm === true);
     if (!isFromLoad && !hasDerived) {
@@ -253,7 +256,31 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
       ? "Some fundamental.* rows were computed from the CVM statements, because StatusInvest did not answer for this asset (unit derived_from_cvm)."
       : "Some fundamental.* rows in this answer were computed from the CVM statements, because StatusInvest did not answer for their asset (unit derived_from_cvm).";
     return ` ${origin} They follow StatusInvest's formulas for the names in get_guide topic metrics; a bank or an insurer gets none. `
-      + `${PROVISIONAL_FALLBACK_NOTE} An answer can hold rows of both units, so read the unit column before you compare them.`;
+      + `${PROVISIONAL_FALLBACK_NOTE} An answer can hold rows of both units, so read the unit column before you compare them.`
+      + QuerySqlOperation.describeFallbackWarning(loaded)
+      + QuerySqlOperation.describeNamesOutsideFallback(metrics);
+  }
+
+  private static describeFallbackWarning(loaded: LoadedEntry[]): string {
+    // Why: the StatusInvest failure is kept on the entry as a warning, and the answer names it, so the agent sees why the fallback ran.
+    const [warning] = loaded.flatMap((entry) => (entry.warning === undefined ? [] : [entry.warning]));
+    return warning === undefined ? "" : ` StatusInvest did not answer for this asset: ${warning}.`;
+  }
+
+  private static describeNamesOutsideFallback(metrics: string[]): string {
+    // Why: a name the fallback does not compute has no value from the CVM statements, so a row of it in the answer, or a query for it with no row, comes from StatusInvest only; the answer says so, whether or not other rows came back.
+    const outside = metrics
+      .filter((metric) => metric.startsWith(MetricCatalogService.FUNDAMENTAL_PREFIX))
+      .map((metric) => metric.slice(MetricCatalogService.FUNDAMENTAL_PREFIX.length))
+      .filter((name) => !DerivedMetricService.isFallbackFundamentalName(name));
+    const uniqueOutside = [...new Set(outside)];
+    if (uniqueOutside.length === 0) {
+      return "";
+    }
+    const names = uniqueOutside.map((name) => `'${MetricCatalogService.FUNDAMENTAL_PREFIX}${name}'`).join(", ");
+    const isOne = uniqueOutside.length === 1;
+    return ` ${names} ${isOne ? "is" : "are"} not computed from the CVM statements, so ${isOne ? "its value does not" : "their values do not"} come from the fallback: `
+      + `${isOne ? "it comes" : "they come"} only from StatusInvest, which did not answer for this asset.`;
   }
 
   private static async hasDerivedRows(
