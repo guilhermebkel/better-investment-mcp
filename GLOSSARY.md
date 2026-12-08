@@ -146,6 +146,12 @@ _Avoid_: forecast, projection
 
 ## CVM open data
 
+**Derived metric**:
+A ratio or a growth rate (`derived.<name>`, for example `derived.margem_liquida`) that the server computes from the consolidated statement lines of a company, in the same load as those lines (ADR 0051). It is not a figure the company files.
+
+**Statement line**:
+One account of a CVM statement, stored as `statement.<statement>.<code>` (for example `statement.dre_con.3_01`, the revenue). A derived metric is computed from statement lines.
+
 **Reference period**:
 The period a row refers to: `period_end` for statements, `period` for FII monthly data, `reference_date` for filings. It is not the delivery date.
 _Avoid_: delivery date, filing date (`delivered_at` is the delivery date)

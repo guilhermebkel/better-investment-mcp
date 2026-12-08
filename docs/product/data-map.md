@@ -97,6 +97,7 @@ Every number observed over time, one row per metric and period. Key `(asset_id, 
 | `treasury.buy_rate`, `treasury.sell_rate` | `percent_per_year` | treasury | day | Tesouro Transparente |
 | `treasury.buy_unit_price`, `treasury.sell_unit_price`, `treasury.base_unit_price` | `brl` | treasury | day | Tesouro Transparente |
 | `fx.buy_rate`, `fx.sell_rate` | `brl_per_currency` | currency | day | BCB PTAX (closing bulletin) |
+| `derived.<name>` (for example `derived.margem_liquida`, `derived.divida_liquida`, `derived.receita_cagr3`) | `ratio` or `brl` | stock | quarter, year to date, year or balance sheet date | computed from `statement.*` rows (ADR 0051) |
 
 A statement period starts at the first day of its quarter, of its year to date, or of its year, and ends on its last day. A balance sheet line is one day (`instant`).
 
@@ -117,6 +118,8 @@ One row per document. Key `filing_id`. Columns: `asset_id`, `document_type` (`ma
 Investor relations content is found by `category` and `category_type`, not by `document_type`: `Calendário de Eventos Corporativos` (category); `Comunicado ao Mercado` with `Apresentações a analistas/agentes do mercado` or `Esclarecimentos sobre questionamentos da CVM/B3` (category_type); `Fato Relevante` (category, `document_type = 'material_fact'`). Rows filed before the schema version 10 have no `category_type` until the store is rebuilt.
 
 ### Sector and index metrics
+
+Derived metrics (`derived.*`) are computed from the consolidated `statement.*` rows of the same asset, in the same load, and rewritten on each statements load; they are not fetched. The formulas and the names are in ADR 0051 and in the `derived` guide topic. EBITDA is not derived, and banks and insurers get none.
 
 Sector (`BR:sector:<CNAE code>`) and index membership are rows of `asset_metrics`, in the groups `sector` and `index`. `sector.companies`: the number of companies of a CNAE 2.0 class, unit `count`, one row per year (IBGE table 6449, ADR 0030). `index.isee`, `index.ico2`, `index.idvr` and `index.gptw`: the weight of a stock in a B3 index, unit `percent`, dated with the portfolio date (ADR 0031). `sector.producer_price_index` is not built.
 
@@ -169,7 +172,7 @@ A category is the contract a provider fills. A category fills the tables listed 
 | `quotes` | `asset_quotes` | yfinance, then B3 COTAHIST (BR) or Yahoo (US) |
 | `dividends` | `asset_dividends`, `asset_splits` | yfinance, then Yahoo |
 | `fundamentals` | `asset_metrics` (`fundamental.*`) | StatusInvest |
-| `statements` | `asset_metrics` (`statement.*`) | CVM |
+| `statements` | `asset_metrics` (`statement.*`, `derived.*`) | CVM (the derived rows are computed, ADR 0051) |
 | `fund_data` | `asset_metrics` (`fii.*`) | CVM; StatusInvest |
 | `fund` | `asset_metrics` (`fund.*`), `asset_attribute`, `asset_holdings` | CVM |
 | `proceedings` | `asset_proceedings` | CVM |
