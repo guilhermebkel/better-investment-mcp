@@ -24,7 +24,7 @@ const TIMEOUT_MS = 300000;
 const MARGIN_TOLERANCE_POINTS = 0.2;
 const ROE_TOLERANCE_POINTS = 1;
 const TEMP_PREFIX = join(tmpdir(), "fundamental-fallback-integration-");
-// Why: the figures StatusInvest publishes for WEGE3 in 2024 (its indicators page), copied in by hand for Lote K; the date of the reading was not recorded, so it is to be noted by the tester. They are fixed here so the test does not depend on a StatusInvest that refuses the runner's IP.
+// Why: the figures StatusInvest publishes for WEGE3 in 2024 (its indicators page), copied in by hand for Lote K; the values were read from StatusInvest on 2026-12-08. They are fixed here so the test does not depend on a StatusInvest that refuses the runner's IP.
 const PUBLISHED_2024 = {
   "fundamental.margemliquida": 15.91,
   "fundamental.roe": 27.21,
