@@ -23,3 +23,7 @@ The source map (issue of the personal analysis) asks for B3 identifiers and quot
 
 - For StatusInvest only, a 403 on a plain request is read through a local browser that waits for the challenge (ADR 0048); `INVESTMENT_MCP_BROWSER=auto` is the default since 2026-12-08, and `off` disables it.
 - Packaging: the yfinance path needs `python3` and the `yfinance` package on the machine that runs the server. The npm package does not install them.
+
+## Amendment of 2026-12-08
+
+The StatusInvest 403 did not reproduce for every request on 2026-12-08. From the development container, plain GET requests to `getcaixa` and `companytickerprovents` passed with a PostmanRuntime user agent. On CapRover (Hetzner), a plain HTTP load of WEGE3 returned 150 rows with the browser off. Plain curl still gets a 403 from StatusInvest. The block depends on the client and the address. The browser fallback of ADR 0048 stays as the answer after a 403.

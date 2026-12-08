@@ -57,3 +57,20 @@ To enable a source later:
 - Keep StatusInvest blocked (ADR 0018): the data stays missing for the owner.
 - A browser the owner runs himself and a pasted export: manual, not a load.
 - Node-side requests with browser-like headers: the TLS fingerprint and the challenge cookies are the block, and the Node stack does not carry them.
+
+## Verification of 2026-12-08
+
+Verified:
+
+- From the development container, a plain GET with a PostmanRuntime/7.44.1 user agent passed for IBGE SIDRA table 6449, B3 IGPTW GetPortfolioDay, and StatusInvest `getcaixa` and `companytickerprovents`.
+- On CapRover (Hetzner), with plain HTTP and the browser off, StatusInvest WEGE3 loaded 150 rows.
+- Plain curl still gets a 403 from StatusInvest.
+- The fallback, with a real Chromium against local pages: a challenge page passes, a block page does not, the limits hold (30 seconds, the host list, the size), the browser is serialized per origin, and close works.
+
+Not verified:
+
+- The fallback against a real Cloudflare block.
+- Alpine Chromium running a page in the Docker image.
+- That the default image is identical to the one before the browser was added.
+
+ADR 0042 (CGU) is partly superseded by ADR 0049. The CGU host is not read through the browser: it has no fallback.

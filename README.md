@@ -277,7 +277,7 @@ Add `-e INVESTMENT_MCP_BROWSER_ARGS=--no-sandbox` only if Chromium cannot start 
 
 On CapRover, use the same variables and the `/cache` volume. CapRover builds from the repository's Dockerfile; a build argument is passed only if your CapRover version supports one. Otherwise build the variant as above, push it to a registry and point the app at that image. The branch workflow builds its image with the browser variant on every push to a branch, as `ghcr.io/guilhermebkel/better-investment-mcp:<branch>`. Branch names become tags with `-` in place of characters a Docker tag does not allow, so `feat/x` and `feat-x` share one tag. The release image has no browser. In both, the browser stays off until you set `INVESTMENT_MCP_BROWSER=on`.
 
-The default Docker image has no browser; the variant that has one is described below. A challenge that does not pass in 30 seconds fails the load with a 403. Other sources do not use the browser yet; see ADR 0048 for how to enable one, and validate it on your machine first.
+The default Docker image has no browser; the variant that has one is described below. A challenge that does not pass in 30 seconds fails the load with a 403. IBGE SIDRA and B3 listed also use it after a 403; the CGU host never does. See ADR 0048 for how to enable one, and validate it on your machine first.
 
 ## Data sources
 
@@ -292,13 +292,13 @@ The default Docker image has no browser; the variant that has one is described b
 | CVM company and fund files | company registry (sector), the IR site, activity and previous legal name of a stock (FCA form), fund registry, daily quota and holdings | Open data. |
 | CVM FRE, VLMO and CGVN | reference form, securities holdings and governance rows of a company, by section, date and version | Open data. Each yearly zip is streamed; the last three years are read. |
 | yfinance (Python library) | quotes, dividends and splits, as an alternative to Yahoo | Needs `python3` and `pip install yfinance` on the machine; the Docker image already has both. Unofficial. |
-| StatusInvest | fundamentals, FII monthly data | Blocked on plain HTTP by a Cloudflare challenge. With `INVESTMENT_MCP_BROWSER=on` it is read through a local browser (ADR 0048); off by default. |
+| StatusInvest | fundamentals, FII monthly data | Plain requests from some clients and addresses get a Cloudflare challenge (HTTP 403). After a 403 it is read through a local browser when one is installed (`INVESTMENT_MCP_BROWSER=auto`, the default; ADR 0048). |
 | CVM | filings list (IPE) | Open data. A ticker needs a CNPJ link that no source gives yet. |
 | CVM | ITR, DFP, Formulário de Referência | Built (issue #11). Open data; each yearly zip is streamed. |
 | CVM | sanctioning proceedings against a company (processo sancionador) | Open data (ODbL). A defendant is linked to a stock only when its name equals the company's name or previous legal name (ADR 0029). |
 | CGU | sanctions of a company (CEIS, CNEP) | Licence and attribution not confirmed yet. A sanction is linked to a stock by the 8-digit root of the CNPJ (ADR 0049). |
 | IBGE SIDRA | sector series: number of companies by CNAE class (table 6449) | Built, accepted by the owner (ADR 0030). The attribution text is still to be quoted; the producer price index (table 6903) is not built. |
-| B3 | index membership: ISE, ICO2 and IDIVERSA weights of a stock | Built, accepted by the owner (ADR 0031). The current portfolio only. IGPTW answers HTTP 403, so a load fails until it is readable. |
+| B3 | index membership: ISE, ICO2 and IDIVERSA weights of a stock | Built, accepted by the owner (ADR 0031). The current portfolio only. IGPTW answered HTTP 403 on 2026-11-14 and was read on 2026-12-08; the block depends on the client (ADR 0031). |
 | FNET | FII management reports | Built only if a spike passes. |
 
 Each load records the vendor that produced it in `load_runs`. The answer of `query_sql` does not name it.
@@ -343,7 +343,7 @@ No. The output describes and locates information. It is not investment advice, a
 <details>
 <summary><b>Why does a query say a source is blocked?</b></summary>
 
-A source that refuses this server (StatusInvest answers with a Cloudflare challenge) is reported in the `loaded` report with its error. By default the server does not bypass it. With `INVESTMENT_MCP_BROWSER=on`, StatusInvest is read through a local browser (ADR 0048). Other providers still answer, and a fallback is used where one is set.
+A source that refuses this server is reported in the `loaded` report with its error. With the default `INVESTMENT_MCP_BROWSER=auto`, a 403 from StatusInvest, IBGE SIDRA or B3 listed is read through a local browser when one is installed (ADR 0048). A challenge that does not pass is reported as a 403, and the server never solves a captcha. Other providers still answer, and a fallback is used where one is set.
 
 </details>
 
