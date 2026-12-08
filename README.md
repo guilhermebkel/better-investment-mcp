@@ -182,9 +182,10 @@ Two things to know. The container writes to the folder as your user, which the `
 
 ## Tools
 
-The server exposes <!-- tools:count -->4<!-- /tools:count --> tools. Three of them are read-only; `notify_load_finish` sends one notice to an https address you give when a background load finishes (ADR 0028).
+The server exposes <!-- tools:count -->5<!-- /tools:count --> tools. Four of them are read-only; `notify_load_finish` sends one notice to an https address you give when a background load finishes (ADR 0028).
 
 <!-- tools:list -->
+- `get_query_docs`: the reference for `query_sql`: its tables and filters, metric names and units, examples, refusals and hints, slow loads and known gaps, one part at a time.
 - `get_overview`: the server's usage notice.
 - `get_guide`: the guide for one topic of `query_sql`. The guide texts come later.
 - `notify_load_finish`: sends one POST, with the final status and the row counts of a background load and no data, to the https `callback_url` you give, when that load finishes. Not read-only (ADR 0028).

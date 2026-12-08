@@ -21,8 +21,7 @@ const convertRow = (row: Record<string, unknown>): Record<string, unknown> => {
 
 export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
   static readonly NAME = "querySql";
-  // Why: the seconds to wait before the same query is run again, while a load runs; the structured result and the prose both use this number (issue #56, S2).
-  static readonly RETRY_AFTER_SECONDS = 5;
+  static readonly RETRY_AFTER_SECONDS = LoadJobService.RETRY_AFTER_SECONDS;
   static readonly DESCRIPTION = "Read-only. Runs one SELECT over the server's tables and returns the rows. "
     + "Every asset table in the query needs a WHERE filter on asset_id (market:asset_type:code), compared with = or IN "
     + "and literal values; a query without them is refused with the filter to add. Output is limited to "

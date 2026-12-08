@@ -12,13 +12,13 @@ const GOOD_INITIALIZE = JSON.stringify({
 const GOOD_TOOLS_LIST = JSON.stringify({
   jsonrpc: "2.0",
   id: 2,
-  result: { tools: [{ name: "get_overview" }, { name: "get_guide" }, { name: "query_sql" }, { name: "notify_load_finish" }] },
+  result: { tools: [{ name: "get_query_docs" }, { name: "get_overview" }, { name: "get_guide" }, { name: "query_sql" }, { name: "notify_load_finish" }] },
 });
 const GOOD_STDOUT = `${GOOD_INITIALIZE}\n${GOOD_TOOLS_LIST}\n`;
 const GOOD_HTTP = {
   name: SERVER_NAME,
   instructions: GOOD_INSTRUCTIONS,
-  toolNames: ["get_overview", "get_guide", "query_sql", "notify_load_finish"],
+  toolNames: ["get_query_docs", "get_overview", "get_guide", "query_sql", "notify_load_finish"],
   unauthorizedStatus: 401,
 };
 
@@ -59,7 +59,7 @@ describe("checkRun()", () => {
     const extraTool = GOOD_TOOLS_LIST.replace("query_sql", "query_sql\"},{\"name\":\"delete_all");
 
     expect(checkRun({ code: 0, stdout: `${GOOD_INITIALIZE}\n${extraTool}\n`, stderr: GOOD_STDERR })).toStrictEqual([
-      "tools/list answered [\"get_overview\",\"get_guide\",\"query_sql\",\"delete_all\",\"notify_load_finish\"], expected [\"get_overview\",\"get_guide\",\"query_sql\",\"notify_load_finish\"]",
+      "tools/list answered [\"get_query_docs\",\"get_overview\",\"get_guide\",\"query_sql\",\"delete_all\",\"notify_load_finish\"], expected [\"get_query_docs\",\"get_overview\",\"get_guide\",\"query_sql\",\"notify_load_finish\"]",
     ]);
   });
 });
@@ -83,7 +83,7 @@ describe("checkHttpRun()", () => {
 
   it("fails when tools/list over HTTP has a different set of tools", () => {
     expect(checkHttpRun({ ...GOOD_HTTP, toolNames: ["get_overview"] })).toStrictEqual([
-      "HTTP tools/list answered [\"get_overview\"], expected [\"get_overview\",\"get_guide\",\"query_sql\",\"notify_load_finish\"]",
+      "HTTP tools/list answered [\"get_overview\"], expected [\"get_query_docs\",\"get_overview\",\"get_guide\",\"query_sql\",\"notify_load_finish\"]",
     ]);
   });
 });

@@ -8,6 +8,8 @@ const MS_PER_SECOND = 1000;
 
 export class LoadJobService {
   static readonly DEFAULT_BACKGROUND_AFTER_MS = DEFAULT_BACKGROUND_AFTER_SECONDS * MS_PER_SECOND;
+  // Why: the seconds to wait before the same query is run again while a load runs; the answer of query_sql and the query docs both state it (issue #56, S2).
+  static readonly RETRY_AFTER_SECONDS = 5;
   // Why: a notice is sent once per callback address, and a load takes at most this many of them, so one query cannot make the server post to many addresses.
   static readonly MAX_LISTENERS_PER_JOB = 5;
 

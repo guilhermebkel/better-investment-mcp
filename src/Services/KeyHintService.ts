@@ -7,11 +7,12 @@ import type { Constraint } from "@/Protocols/SqlGuardProtocol.ts";
 import { DerivedMetricService } from "@/Services/DerivedMetricService.ts";
 import { MetricCatalogService } from "@/Services/MetricCatalogService.ts";
 
-const DOCUMENT_TYPES: readonly (CvmFilingKind | DisclosureDocumentType)[] = [
-  "itr", "dfp", "fre", "sustainability", "material_fact", "management_report", "other", "vlmo", "cgvn",
-];
-
 export class KeyHintService {
+  // Why: the document types a query can filter by; the query docs list them from here, so a new type is named in one place.
+  static readonly DOCUMENT_TYPES: readonly (CvmFilingKind | DisclosureDocumentType)[] = [
+    "itr", "dfp", "fre", "sustainability", "material_fact", "management_report", "other", "vlmo", "cgvn",
+  ];
+
   static readonly MAX_SUGGESTIONS = 5;
   // Why: a hint is built for each unknown key, and each one reads the stored names; a query with many unknown keys gets the first five.
   static readonly MAX_HINTS = 5;
@@ -38,7 +39,7 @@ export class KeyHintService {
   // Why: a key in this list is known whatever the store holds, because a load may not have written it yet.
   static readonly COLUMN_TO_STATIC_KEYS: Readonly<Partial<Record<KeyColumn, readonly string[]>>> = {
     metric: MetricCatalogService.getKnownNames(),
-    document_type: DOCUMENT_TYPES,
+    document_type: KeyHintService.DOCUMENT_TYPES,
   };
 
   // Why: a key is first looked up with one filter that stops at the first row; the list of stored names is read only for a key that is not found.
