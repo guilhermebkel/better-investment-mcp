@@ -223,7 +223,8 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
     if (!loaded.some((entry) => entry.isDerivedFromCvm === true)) {
       return "";
     }
-    return " Some fundamental.* rows were computed from the CVM statements, because StatusInvest did not answer for this asset (unit derived_from_cvm). They follow StatusInvest's formulas for the names in get_query_docs topic metrics; a bank or an insurer gets none.";
+    return " Some fundamental.* rows were computed from the CVM statements, because StatusInvest did not answer for this asset (unit derived_from_cvm). They follow StatusInvest's formulas for the names in get_query_docs topic metrics; a bank or an insurer gets none. "
+      + "These rows are provisional: when StatusInvest answers for the asset, its published values replace them. An answer can hold rows of both units, so read the unit column before you compare them.";
   }
 
   private static describeIndexFailures(loaded: LoadedEntry[]): string {

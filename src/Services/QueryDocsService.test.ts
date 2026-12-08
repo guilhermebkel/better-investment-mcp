@@ -239,6 +239,21 @@ describe("QueryDocsService.buildTopic()", () => {
       database.close();
     });
   });
+
+  it("says in the loading topic that a derived_from_cvm row is provisional and that the answer can hold both units", () => {
+    const text = QueryDocsService.buildTopic("loading", []);
+
+    expect(text).toContain("derived_from_cvm");
+    expect(text).toContain("provisional");
+    expect(text).toContain("read the unit column");
+  });
+
+  it("says in the failures topic that a derived_from_cvm fundamental is replaced when StatusInvest answers", () => {
+    const text = QueryDocsService.buildTopic("failures", []);
+
+    expect(text).toContain("unit derived_from_cvm came from the fallback");
+    expect(text).toContain("replaced by the published value when StatusInvest answers");
+  });
 });
 
 describe("QueryDocsService.buildOverview()", () => {

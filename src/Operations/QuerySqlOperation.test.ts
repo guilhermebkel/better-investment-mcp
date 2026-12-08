@@ -448,6 +448,7 @@ describe("QuerySqlOperation.execute()", () => {
       store.close();
       rmSync(directory, { recursive: true, force: true });
       expect(answer.message).toContain("Some fundamental.* rows were computed from the CVM statements, because StatusInvest did not answer");
+      expect(answer.message).toContain("These rows are provisional: when StatusInvest answers for the asset, its published values replace them.");
       expect(answer.structuredResult).toMatchObject({ loaded: [expect.objectContaining({ isDerivedFromCvm: true })] });
     });
 
