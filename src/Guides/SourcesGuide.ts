@@ -6,7 +6,7 @@ Each answer says what was loaded, with its period and the error if any.
 
 - Quotes: Yahoo Finance through yfinance, for BR and US tickers. For a BR ticker that yfinance fails on, B3's daily file (COTAHIST) is the fallback; it has no adjusted close. Yahoo is unofficial, for personal use, with no service guarantee.
 - Dividends and splits: Yahoo Finance through yfinance, for BR and US tickers.
-- Fundamentals: StatusInvest. A plain request may get a 403, then a local browser may read it (ADR 0048); a blocked load says so and writes nothing.
+- Fundamentals: StatusInvest. A plain request may get a 403, then a local browser may read it, if one is set up; a blocked load says so and writes nothing.
 - Statements, company filings, fund files and FRE, VLMO, CGVN: CVM open data.
 - Sustainability reports: the CVM filings whose category is "Relatório de Sustentabilidade", "Relato Integrado" or the ISSB sustainability report. Coverage is partial: a company that CVM does not file in those categories has none here, and the company needs a CNPJ.
 - Investor relations content: the CVM filings in the categories "Calendário de Eventos Corporativos", "Fato Relevante", and "Comunicado ao Mercado" with the category type "Apresentações a analistas/agentes do mercado" or "Esclarecimentos sobre questionamentos da CVM/B3". Filter asset_filings by category_type to tell them apart.

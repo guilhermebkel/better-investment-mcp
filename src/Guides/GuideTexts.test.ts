@@ -22,6 +22,10 @@ describe("GuideTexts.topicToText()", () => {
     expect(GuideTexts.topicToText[topic].length).toBeLessThanOrEqual(GuideTexts.MAX_CHARS);
   });
 
+  it.each(GUIDE_TOPICS)("names no ADR in the %s guide (prompt-standards)", (topic) => {
+    expect(GuideTexts.topicToText[topic]).not.toMatch(/\bADR\b|docs\/adr|\b\d{4}-[a-z0-9-]+\.md\b/u);
+  });
+
   it("contains at least one example in the sql and search topics", () => {
     expect(readExamples("sql").length).toBeGreaterThan(0);
     expect(readExamples("search").length).toBeGreaterThan(0);
