@@ -127,10 +127,11 @@ jobs:
           PACKAGE: better-investment-mcp
         run: |
           set -euo pipefail
+          # Why: a failed API call fails this job (no "|| true"); only an answer with no matching version is the empty case.
           ids=$(gh api --paginate "users/${GITHUB_REPOSITORY_OWNER}/packages/container/${PACKAGE}/versions" \
-            --jq ".[] | select(((.metadata.container.tags // []) | index(\"${SLUG}\") != null)) | .id" || true)
+            --jq ".[] | select(((.metadata.container.tags // []) | index(\"${SLUG}\") != null)) | .id")
           if [ -z "$ids" ]; then
-            echo "No image is tagged ${SLUG}; nothing to delete."
+            echo "::warning::No image is tagged ${SLUG}; nothing to delete."
             exit 0
           fi
           for id in $ids; do
