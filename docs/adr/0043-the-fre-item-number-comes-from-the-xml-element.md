@@ -20,7 +20,11 @@ The PETR4 case is the worst: a filter on `2.4` returned item 6.5 with no warning
 
 ## The rule
 
-The item number is read from the element that holds the item's PDF, inside its section tag, through the table in `src/Services/FormReferenceService.ts` (`SECTION_TO_ELEMENT_TO_ITEM`). The number is written as CVM writes it (`1.4`, `8.20`). A PDF directly under its section tag, or an element that is not in the table, has no number: the item is NULL, the text is still stored, and the load does not fail. The item number never comes from the file name.
+The item number is read from the element that holds the item's PDF, inside its section tag, through the table in `src/Services/FormReferenceService.ts` (`SECTION_TO_ELEMENT_TO_ITEM`). The number is written as CVM writes it (`1.4`, `8.20`). An element that is not in the table has no number: the item is NULL, the text is still stored, and the load does not fail. The item number never comes from the file name, except for the one case in the amendment below.
+
+## Amendment (2026-12-08, issue #76)
+
+A PDF directly under its section tag has no element of its own. CVM puts the risk factors this way: `<FatoresRisco><NomeArquivoPdf>4.6.docx.pdf</NomeArquivoPdf>…`, seven items in one tag. The element gives no number, so the item was NULL and `item = '4.1'` matched no chunk. For `FatoresRisco` only, the label is read as the number when it is exactly one of the items 4.1 to 4.7 (`FreRiskFactorItem`). Any other label under that tag, such as `IUH - 1.3` or `FRE 2026`, still gives NULL. The owner checks this exception with the next real FRE load, as the table rows of 13.1 and 13.2 are checked.
 
 The FRE XML is the one whose root is `XmlFormularioReferencia`. A real zip also holds `FormularioCadastral.xml`, and the server does not take the first XML of the zip.
 

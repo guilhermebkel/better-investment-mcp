@@ -1,6 +1,6 @@
 import { HTMLElement, parse } from "node-html-parser";
 import type { ExtractedDocument, ExtractedSegment, FormItem } from "@/Protocols/DocumentTextProtocol.ts";
-import type { FreSectionTag } from "@/Protocols/FreProtocol.ts";
+import type { FreRiskFactorItem, FreSectionTag } from "@/Protocols/FreProtocol.ts";
 import { PdfTextService } from "@/Services/PdfTextService.ts";
 import { TextUtil } from "@/Utils/TextUtil.ts";
 import { ZipFileUtil } from "@/Utils/ZipFileUtil.ts";
@@ -111,6 +111,9 @@ const groupItemRows = (
   return sectionToItems;
 };
 const SECTION_TO_ELEMENT_TO_ITEM = groupItemRows(FRE_ITEM_ROWS);
+// Why: CVM puts the PDFs of the risk factors directly under the FatoresRisco tag, with no element of their own, so the label is the only source; it is taken only when it is exactly one of these items (ADR 0043, amended 2026-12-08).
+const DIRECT_SECTION: FreSectionTag = "FatoresRisco";
+const DIRECT_SECTION_ITEMS: readonly FreRiskFactorItem[] = ["4.1", "4.2", "4.3", "4.4", "4.5", "4.6", "4.7"];
 
 export class FormReferenceService {
   static async extract(bytes: Uint8Array): Promise<ExtractedDocument> {
@@ -155,11 +158,12 @@ export class FormReferenceService {
           const content = contents[index];
           // Why: an empty pair is a blank slot of the form, with no document in it; it is skipped, not read.
           if (content !== undefined && content.text.trim() !== "") {
+            const label = FormReferenceService.readLabel(name.text);
             items.push({
               section: section.rawTagName,
-              label: FormReferenceService.readLabel(name.text),
               content: content.text,
-              item: FormReferenceService.readItemNumber(section, parent),
+              item: FormReferenceService.readItemNumber(section, parent, label),
+              label,
             });
           }
         });
@@ -168,16 +172,25 @@ export class FormReferenceService {
     return items;
   }
 
-  static readItemNumber(section: HTMLElement, parent: HTMLElement): string | null {
-    // Why: the item number comes from the element that holds the PDF, never from its label; an element that is not in the table, or a PDF directly under its section tag, has no number (NULL).
-    if (parent === section || !FormReferenceService.isFreSection(section.rawTagName)) {
+  static readItemNumber(section: HTMLElement, parent: HTMLElement, label: string): string | null {
+    if (!FormReferenceService.isFreSection(section.rawTagName)) {
       return null;
     }
-    return SECTION_TO_ELEMENT_TO_ITEM.get(section.rawTagName)?.get(parent.rawTagName) ?? null;
+    // Why: the item number comes from the element that holds the PDF, never from its label; an element that is not in the table has no number (NULL).
+    if (parent !== section) {
+      return SECTION_TO_ELEMENT_TO_ITEM.get(section.rawTagName)?.get(parent.rawTagName) ?? null;
+    }
+    // Why: a PDF directly under its section tag has no element to name it; the label is read only when it is exactly one of the section's items, so "IUH - 1.3" or "FRE 2026" gives NULL.
+    const isDirectItem = section.rawTagName === DIRECT_SECTION && FormReferenceService.isRiskFactorItem(label);
+    return isDirectItem ? label : null;
+  }
+
+  private static isRiskFactorItem(label: string): label is FreRiskFactorItem {
+    return DIRECT_SECTION_ITEMS.some((item) => item === label);
   }
 
   private static isFreSection(tag: string): tag is FreSectionTag {
-    return SECTION_TO_ELEMENT_TO_ITEM.has(tag);
+    return SECTION_TO_ELEMENT_TO_ITEM.has(tag) || tag === DIRECT_SECTION;
   }
 
   private static decodeXml(bytes: Uint8Array): string {

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { HTMLElement, parse } from "node-html-parser";
 import { describe, expect, it } from "vitest";
 import { FormReferenceService } from "@/Services/FormReferenceService.ts";
 
@@ -15,7 +16,7 @@ describe("FormReferenceService.extract()", () => {
 
     expect(extracted.format).toBe("form");
     expect(extracted.segments).toContainEqual({
-      section: "FatoresRisco 4.6", item: null, page: 1, text: "A Companhia não está envolvida em processos sigilosos relevantes.",
+      section: "FatoresRisco 4.6", item: "4.6", page: 1, text: "A Companhia não está envolvida em processos sigilosos relevantes.",
     });
   });
 
@@ -57,12 +58,12 @@ describe("FormReferenceService.extract()", () => {
     expect(segment?.item).toBe("6.5");
   });
 
-  it("gives NULL to a PDF directly under its section tag, and to an element that is not in the table (AC12)", async () => {
+  it("gives the item of a PDF directly under FatoresRisco from its label, and NULL to an element that is not in the table (AC12)", async () => {
     const extracted = await FormReferenceService.extract(readLayoutFixture());
     const direct = extracted.segments.find((candidate) => candidate.section?.startsWith("FatoresRisco "));
     const unmapped = extracted.segments.find((candidate) => candidate.section?.startsWith("ControleGrupoEconomico Nao"));
 
-    expect(direct?.item).toBeNull();
+    expect(direct?.item).toBe("4.6");
     expect(unmapped?.item).toBeNull();
   });
 
@@ -84,5 +85,36 @@ describe("FormReferenceService.extract()", () => {
     const segment = extracted.segments.find((candidate) => candidate.section?.startsWith("RemuneracaoAdministradores 8.10"));
 
     expect(segment?.item).toBe("8.10");
+  });
+});
+
+describe("FormReferenceService.readItemNumber()", () => {
+  const readFatoresRisco = (): HTMLElement => {
+    const [section] = parse("<FatoresRisco><NomeArquivoPdf>x</NomeArquivoPdf></FatoresRisco>").childNodes
+      .filter((node): node is HTMLElement => node instanceof HTMLElement);
+    return section!;
+  };
+
+  it.each([
+    ["4.1"],
+    ["4.7"],
+  ])("reads the item of a PDF directly under FatoresRisco from its label %s", (label) => {
+    const section = readFatoresRisco();
+
+    const item = FormReferenceService.readItemNumber(section, section, label);
+
+    expect(item).toBe(label);
+  });
+
+  it.each([
+    ["IUH - 1.3"],
+    ["4.8"],
+    ["FRE 2026"],
+  ])("gives NULL to the label %s, which is not an item of FatoresRisco", (label) => {
+    const section = readFatoresRisco();
+
+    const item = FormReferenceService.readItemNumber(section, section, label);
+
+    expect(item).toBeNull();
   });
 });
