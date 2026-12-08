@@ -7,6 +7,10 @@ import type { LoadJob, LoadJobRegistry } from "@/Protocols/LoadJobProtocol.ts";
 import { LoadJobService } from "@/Services/LoadJobService.ts";
 import { KeyHintService } from "@/Services/KeyHintService.ts";
 import { OutputLimitService } from "@/Services/OutputLimitService.ts";
+import { DERIVED_FROM_CVM_UNIT, PROVISIONAL_FALLBACK_NOTE } from "@/Services/DerivedMetricService.ts";
+import { MetricCatalogService } from "@/Services/MetricCatalogService.ts";
+import type { DatabasePort } from "@/Protocols/DatabaseProtocol.ts";
+import type { Constraint } from "@/Protocols/SqlGuardProtocol.ts";
 
 const VENDOR_KEYS: ReadonlySet<"source" | "isFallback"> = new Set(["source", "isFallback"]);
 const USABLE_STATUSES: ReadonlySet<LoadedEntry["status"]> = new Set<LoadedEntry["status"]>(["loaded", "fresh"]);
@@ -71,8 +75,10 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
     const reader = await this.dependencies.openReader();
     let rows: Record<string, unknown>[];
     let keyHints: string[];
+    let hasDerived: boolean;
     try {
       rows = await reader.readRows(input.sql);
+      hasDerived = await QuerySqlOperation.hasDerivedRows(reader, rows, verdict.filters);
       // Why: a partial answer (a load still pending) does not say that a key or a derived metric is wrong; the hints wait for the complete answer.
       keyHints = await new KeyHintService(reader).explain(verdict.filters, { isLoadPending: !isSettled });
       if (rows.length === 0 && isSettled) {
@@ -83,16 +89,21 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
     } finally {
       reader.close();
     }
-    return QuerySqlOperation.answer(input.sql, rows, loaded, isSettled ? undefined : job, keyHints);
+    const state = { pending: isSettled ? undefined : job, keyHints, hasDerived };
+    return QuerySqlOperation.answer(input.sql, rows, loaded, state);
   }
 
   private static answer(
     sql: string,
     rows: Record<string, unknown>[],
     loaded: LoadedEntry[],
-    pending: LoadJob | undefined,
-    keyHints: string[],
+    state: {
+      pending: LoadJob | undefined;
+      keyHints: string[];
+      hasDerived: boolean;
+    },
   ): OperationResult {
+    const { pending, keyHints, hasDerived } = state;
     const plainRows = rows.map(convertRow);
     // Why: the rows are in the text, which every client shows; the structured content carries only the counts and the report, so the rows are not sent twice.
     const limited = new OutputLimitService().limit(plainRows.map((row) => JSON.stringify(row)));
@@ -113,7 +124,7 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
       QuerySqlOperation.describePeriods(loaded),
       QuerySqlOperation.describeScans(loaded),
       QuerySqlOperation.describeIndexFailures(loaded),
-      QuerySqlOperation.describeDerivedFundamentals(loaded),
+      QuerySqlOperation.describeDerivedFundamentals(loaded, hasDerived),
       QuerySqlOperation.describeFundTables(sql, rows.length),
       keyHints.map((hint) => ` ${hint}`).join(""),
       QuerySqlOperation.describeCut(limited),
@@ -218,13 +229,50 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
     return `${pages}${attachments}`;
   }
 
-  private static describeDerivedFundamentals(loaded: LoadedEntry[]): string {
-    // Why: a fundamental computed from the CVM statements carries the same name as StatusInvest's, so the answer says when it served the rows (ADR 0055, which amends ADR 0020).
-    if (!loaded.some((entry) => entry.isDerivedFromCvm === true)) {
+  private static describeDerivedFundamentals(loaded: LoadedEntry[], hasDerived: boolean): string {
+    // Why: a fundamental computed from the CVM statements carries the same name as StatusInvest's, so the answer says when its rows are in the answer (ADR 0055, which amends ADR 0020); the rows decide, not only the load of this call, because a later read of a cached fallback row has no load.
+    const isFromLoad = loaded.some((entry) => entry.isDerivedFromCvm === true);
+    if (!isFromLoad && !hasDerived) {
       return "";
     }
-    return " Some fundamental.* rows were computed from the CVM statements, because StatusInvest did not answer for this asset (unit derived_from_cvm). They follow StatusInvest's formulas for the names in get_query_docs topic metrics; a bank or an insurer gets none. "
-      + "These rows are provisional: when StatusInvest answers for the asset, its published values replace them. An answer can hold rows of both units, so read the unit column before you compare them.";
+    const origin = isFromLoad
+      ? "Some fundamental.* rows were computed from the CVM statements, because StatusInvest did not answer for this asset (unit derived_from_cvm)."
+      : "Some fundamental.* rows in this answer were computed from the CVM statements, because StatusInvest did not answer for their asset (unit derived_from_cvm).";
+    return ` ${origin} They follow StatusInvest's formulas for the names in get_query_docs topic metrics; a bank or an insurer gets none. `
+      + `${PROVISIONAL_FALLBACK_NOTE} An answer can hold rows of both units, so read the unit column before you compare them.`;
+  }
+
+  private static async hasDerivedRows(
+    reader: DatabasePort,
+    rows: Record<string, unknown>[],
+    filters: readonly Constraint[],
+  ): Promise<boolean> {
+    // Why: a query that selects unit is answered from its rows; one that does not is checked in asset_metrics for the assets and fundamental metrics its filters name, which costs one lookup and needs no row of the answer to name them.
+    if (rows.length === 0) {
+      return false;
+    }
+    if (rows.some((row) => "unit" in row)) {
+      return rows.some((row) => row.unit === DERIVED_FROM_CVM_UNIT);
+    }
+    const assets = QuerySqlOperation.filterValues(filters, "asset_id");
+    const metrics = QuerySqlOperation.filterValues(filters, "metric")
+      .filter((metric) => metric.startsWith(MetricCatalogService.FUNDAMENTAL_PREFIX));
+    if (assets.length === 0 || metrics.length === 0) {
+      return false;
+    }
+    const assetMarks = QuerySqlOperation.buildPlaceholders(assets.length);
+    const metricMarks = QuerySqlOperation.buildPlaceholders(metrics.length);
+    const sql = `SELECT 1 AS found FROM asset_metrics WHERE unit = ? AND asset_id IN (${assetMarks}) AND metric IN (${metricMarks}) LIMIT 1`;
+    const found = await reader.readRows(sql, [DERIVED_FROM_CVM_UNIT, ...assets, ...metrics]);
+    return found.length > 0;
+  }
+
+  private static filterValues(filters: readonly Constraint[], column: string): string[] {
+    return filters.filter((constraint) => constraint.column === column).flatMap((constraint) => constraint.values);
+  }
+
+  private static buildPlaceholders(count: number): string {
+    return Array.from({ length: count }, () => "?").join(", ");
   }
 
   private static describeIndexFailures(loaded: LoadedEntry[]): string {

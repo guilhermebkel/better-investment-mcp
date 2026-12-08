@@ -2,6 +2,7 @@ import type { DocumentedTable, InternalTable } from "@/Protocols/GetQueryDocsPro
 import type { DerivedName } from "@/Protocols/DerivedMetricProtocol.ts";
 import type { MetricGroup } from "@/Protocols/SqlGuardProtocol.ts";
 import { DEFAULT_BACKGROUND_AFTER_SECONDS } from "@/Schemas/EnvSchema.ts";
+import { PROVISIONAL_FALLBACK_NOTE } from "@/Services/DerivedMetricService.ts";
 import { LoadJobService } from "@/Services/LoadJobService.ts";
 import { OutputLimitService } from "@/Services/OutputLimitService.ts";
 import { SqlGuardService } from "@/Services/SqlGuardService.ts";
@@ -152,7 +153,7 @@ export class QueryDocsTexts {
     "- A table needs a WHERE filter on a column: add it, with = or IN and a literal value, as the message shows. Topic tables gives the filter of each table.",
     "- A metric group is not known: use one of the groups in topic metrics, for example fundamental, statement or derived.",
     "- A fundamental load failed: the message names StatusInvest and, when it fell back, the CVM statements, each with its class. Read both causes, then run the query again after the failure window.",
-    "- A fundamental with unit derived_from_cvm came from the fallback, not from StatusInvest: it is provisional and is replaced by the published value when StatusInvest answers.",
+    "- A fundamental with unit derived_from_cvm came from the fallback, not from StatusInvest: read topic loading on provisional rows before you compare it with an as_published value.",
     "- A key is not a known name (metric, document_type, item, section, filing_id or asset_id): use one of the closest names the hint gives, or the form the hint shows.",
     "- More than the assets limit is asked: filter fewer tickers, then run the rest in another query.",
     "- Only one SELECT runs. PRAGMA, COPY, ATTACH, INSTALL, LOAD and any change of data are refused: send one SELECT.",
@@ -176,7 +177,7 @@ export class QueryDocsTexts {
     "If the answer says the search index was not rebuilt, the search results may be out of date; say so when you use them.",
     "",
     "A load that fails names the vendor and the cause, and the rows stored before stay in place.",
-    "A fundamental computed from the CVM statements (unit derived_from_cvm) is provisional: the next load that StatusInvest answers replaces its rows. An answer can hold rows of both units; read the unit column before you compare them.",
+    `A fundamental computed from the CVM statements (unit derived_from_cvm). ${PROVISIONAL_FALLBACK_NOTE} An answer can hold rows of both units; read the unit column before you compare them.`,
     "The server does not retry a failed load in a loop: wait before you run the query again, and do not repeat it at once.",
     "Loaded data stays valid until the time that asset_coverage shows as expires_at.",
   ].join("\n");

@@ -12,6 +12,7 @@ import { SqlGuardService } from "@/Services/SqlGuardService.ts";
 import { StoreService } from "@/Services/StoreService.ts";
 import { FakeProvider } from "@/Testing/FakeProvider.ts";
 import type { LoadedEntry } from "@/Protocols/LoaderProtocol.ts";
+import { DERIVED_FROM_CVM_UNIT, PROVISIONAL_FALLBACK_NOTE } from "@/Services/DerivedMetricService.ts";
 const START_MS = Date.parse("2026-11-08T12:00:00Z");
 const STOCK = "stock";
 const FAKE_VENDOR = "fake";
@@ -398,6 +399,52 @@ describe("QuerySqlOperation.execute()", () => {
     });
   });
 
+  describe("for a fundamental read from the cache after a fallback load (J1)", () => {
+    const CACHED_SQL_WITH_UNIT = "SELECT value, unit FROM asset_metrics WHERE asset_id = 'BR:stock:PETR4' AND metric = 'fundamental.margemliquida'";
+    const CACHED_SQL_NO_UNIT = "SELECT value FROM asset_metrics WHERE asset_id = 'BR:stock:PETR4' AND metric = 'fundamental.margemliquida'";
+    const readWithStore = async (
+      insertUnit: string,
+      sql: string,
+    ): Promise<{ message: string }> => {
+      const directory = mkdtempSync(TEMP_PREFIX);
+      vi.spyOn(process.stderr, "write").mockReturnValue(true);
+      const store = await StoreService.open(
+        { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_DIR: directory, INVESTMENT_MCP_CACHE_TTL_SECONDS: 60 },
+        () => START_MS,
+      );
+      await store.writer.run(`INSERT INTO asset_metrics (asset_id, metric, reference_time_start, reference_time_end, value, unit) VALUES ('BR:stock:PETR4', 'fundamental.margemliquida', DATE '2024-01-01', DATE '2024-12-31', 0.3, '${insertUnit}')`);
+      const operation = new QuerySqlOperation({
+        loader: { ensure: () => Promise.resolve([]) },
+        guard: new SqlGuardService(store.writer),
+        openReader: () => store.openReader(),
+      });
+      const answer = await operation.execute({ sql });
+      store.close();
+      rmSync(directory, { recursive: true, force: true });
+      return { message: answer.message };
+    };
+
+    it("adds the provisional note when the cached row is selected with its unit and no load ran in this call", async () => {
+      const { message } = await readWithStore(DERIVED_FROM_CVM_UNIT, CACHED_SQL_WITH_UNIT);
+
+      expect(message).toContain("Some fundamental.* rows in this answer were computed from the CVM statements");
+      expect(message).toContain(PROVISIONAL_FALLBACK_NOTE);
+    });
+
+    it("adds the provisional note when the query does not select unit, through the asset and metric its filters name", async () => {
+      const { message } = await readWithStore(DERIVED_FROM_CVM_UNIT, CACHED_SQL_NO_UNIT);
+
+      expect(message).toContain(PROVISIONAL_FALLBACK_NOTE);
+    });
+
+    it("gives no provisional note when the rows are published values, not derived_from_cvm", async () => {
+      const { message } = await readWithStore("as_published", CACHED_SQL_WITH_UNIT);
+
+      expect(message).not.toContain(PROVISIONAL_FALLBACK_NOTE);
+      expect(message).not.toContain("derived_from_cvm");
+    });
+  });
+
   describe("for a metric name that is not a known key", () => {
     it("names the unknown metric, the stored names close to it and the form to write", async () => {
       const directory = mkdtempSync(TEMP_PREFIX);
@@ -448,6 +495,7 @@ describe("QuerySqlOperation.execute()", () => {
       store.close();
       rmSync(directory, { recursive: true, force: true });
       expect(answer.message).toContain("Some fundamental.* rows were computed from the CVM statements, because StatusInvest did not answer");
+      expect(answer.message).toContain(PROVISIONAL_FALLBACK_NOTE);
       expect(answer.message).toContain("These rows are provisional: when StatusInvest answers for the asset, its published values replace them.");
       expect(answer.structuredResult).toMatchObject({ loaded: [expect.objectContaining({ isDerivedFromCvm: true })] });
     });

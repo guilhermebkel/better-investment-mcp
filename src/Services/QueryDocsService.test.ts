@@ -6,7 +6,7 @@ import { QueryDocsTexts } from "@/Guides/QueryDocsTexts.ts";
 import type { DatabasePort } from "@/Protocols/DatabaseProtocol.ts";
 import type { StoreColumnRow } from "@/Protocols/GetQueryDocsProtocol.ts";
 import { QUERY_DOCS_TOPICS, StoreColumnRowsSchema } from "@/Schemas/GetQueryDocsSchema.ts";
-import { DerivedMetricService } from "@/Services/DerivedMetricService.ts";
+import { DerivedMetricService, PROVISIONAL_FALLBACK_NOTE } from "@/Services/DerivedMetricService.ts";
 import { KeyHintService } from "@/Services/KeyHintService.ts";
 import { LoadJobService } from "@/Services/LoadJobService.ts";
 import { QueryDocsService } from "@/Services/QueryDocsService.ts";
@@ -244,7 +244,7 @@ describe("QueryDocsService.buildTopic()", () => {
     const text = QueryDocsService.buildTopic("loading", []);
 
     expect(text).toContain("derived_from_cvm");
-    expect(text).toContain("provisional");
+    expect(text).toContain(PROVISIONAL_FALLBACK_NOTE);
     expect(text).toContain("read the unit column");
   });
 
@@ -252,7 +252,7 @@ describe("QueryDocsService.buildTopic()", () => {
     const text = QueryDocsService.buildTopic("failures", []);
 
     expect(text).toContain("unit derived_from_cvm came from the fallback");
-    expect(text).toContain("replaced by the published value when StatusInvest answers");
+    expect(text).toContain("read topic loading on provisional rows");
   });
 });
 
