@@ -247,7 +247,7 @@ StatusInvest answers the server with a Cloudflare challenge. On your own machine
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `INVESTMENT_MCP_BROWSER` | `off` | `on` reads StatusInvest through the browser; `off` uses plain HTTP. |
+| `INVESTMENT_MCP_BROWSER` | `off` | `off` uses plain HTTP only; `auto` uses plain HTTP and the browser only after a 403 from StatusInvest; `on` reads StatusInvest through the browser. Whether you need the browser depends on how StatusInvest answers your address: try `off` first. |
 | `INVESTMENT_MCP_BROWSER_CHANNEL` | `chrome` | The browser channel patchright starts. |
 | `INVESTMENT_MCP_BROWSER_HEADLESS` | `false` | `true` hides the window; the site may block a hidden browser more often. |
 | `INVESTMENT_MCP_BROWSER_PROFILE_DIR` | a folder in the cache directory | The browser profile, with the cookies of the sites it visits. |
