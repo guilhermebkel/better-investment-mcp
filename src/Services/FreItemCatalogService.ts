@@ -118,9 +118,12 @@ const TAG_TO_SECTIONS: ReadonlyMap<FreSectionTag, readonly number[]> = new Map<F
   ["FatoresRisco", [RISK_FACTORS]],
   ["PoliticaGerenciamentoRiscosEControleInterno", [RISK_MANAGEMENT]],
   ["ControleGrupoEconomico", [ECONOMIC_GROUP, GENERAL_MEETING]],
+  ["AssembleiaGeralEAdm", [GENERAL_MEETING]],
   ["RemuneracaoAdministradores", [REMUNERATION]],
   ["Auditores", [AUDITORS, HUMAN_RESOURCES]],
+  ["RecursosHumanos", [HUMAN_RESOURCES]],
   ["TransacoesPartesRelacionadas", [RELATED_PARTIES, SHARE_CAPITAL]],
+  ["CapitalSocialValoresMobiliarios", [SHARE_CAPITAL]],
   ["ResponsaveisFormulario", [RESPONSIBLE_PERSONS]],
 ]);
 

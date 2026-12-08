@@ -1,6 +1,24 @@
 import { describe, expect, it } from "vitest";
+import type { FreSectionTag } from "@/Protocols/FreProtocol.ts";
 import { FormReferenceService } from "@/Services/FormReferenceService.ts";
 import { FreItemCatalogService } from "@/Services/FreItemCatalogService.ts";
+
+// Why: typed as a Record over every FreSectionTag, so a tag added to the type and not listed here fails to compile.
+const TAG_TO_CHECKED: Record<FreSectionTag, true> = {
+  AtividadesEmissor: true,
+  ComentariosDiretores: true,
+  Projecoes: true,
+  FatoresRisco: true,
+  PoliticaGerenciamentoRiscosEControleInterno: true,
+  ControleGrupoEconomico: true,
+  AssembleiaGeralEAdm: true,
+  RemuneracaoAdministradores: true,
+  Auditores: true,
+  RecursosHumanos: true,
+  TransacoesPartesRelacionadas: true,
+  CapitalSocialValoresMobiliarios: true,
+  ResponsaveisFormulario: true,
+};
 
 describe("FreItemCatalogService.isItem()", () => {
   it("holds the 98 items of annex C, from 1.1 to 13.2 (ADR 0052)", () => {
@@ -44,6 +62,18 @@ describe("FreItemCatalogService.describeTag()", () => {
 
   it("gives an empty text for a tag with no section", () => {
     expect(FreItemCatalogService.describeTag("TagInexistente")).toBe("");
+  });
+
+  it.each(Object.keys(TAG_TO_CHECKED))("gives the tag %s at least one section, so its items are not all NULL", (tag) => {
+    expect(FreItemCatalogService.describeTag(tag)).not.toBe("");
+  });
+
+  it.each([
+    ["AssembleiaGeralEAdm", "7.1"],
+    ["RecursosHumanos", "10.4"],
+    ["CapitalSocialValoresMobiliarios", "12.5"],
+  ])("allows the tag %s to hold the item %s, as the form holds it", (tag, item) => {
+    expect(FreItemCatalogService.isAllowedItem(tag, item)).toBe(true);
   });
 
   it.each(FormReferenceService.ELEMENT_ITEM_ROWS)("places the element %s of the tag %s at an item the tag holds", (tag, element, item) => {
