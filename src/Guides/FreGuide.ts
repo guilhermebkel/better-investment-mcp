@@ -1,3 +1,19 @@
+import { FreItemCatalogService } from "@/Services/FreItemCatalogService.ts";
+
+const TAGS = [
+  "AtividadesEmissor",
+  "ComentariosDiretores",
+  "Projecoes",
+  "FatoresRisco",
+  "PoliticaGerenciamentoRiscosEControleInterno",
+  "ControleGrupoEconomico",
+  "RemuneracaoAdministradores",
+  "Auditores",
+  "TransacoesPartesRelacionadas",
+  "ResponsaveisFormulario",
+];
+const TAG_LINES = TAGS.map((tag) => `- ${tag}: ${FreItemCatalogService.describeTag(tag)}`).join("\n");
+
 export const FRE_GUIDE = `# FRE guide
 
 An FRE (reference form) is a filing with one PDF per item. Each chunk of an item has two names:
@@ -5,22 +21,13 @@ An FRE (reference form) is a filing with one PDF per item. Each chunk of an item
 - \`item\`: CVM's item number, written as CVM writes it (\`1.4\`, \`8.20\`). Use it to find an item: \`item = '8.1'\` gives item 8.1 only.
 - \`section\`: \`<tag> <label>\`, for example \`FatoresRisco 4.1 - Descrição dos fatores de risco\`. The label is the company's file name (\`IUH - 1.3\`, \`1.04\`, \`Presidente assinada em …\`). It can carry another number, so do not read the item from it, except for the rule below.
 
-\`item\` is NULL for a PDF that the list below does not place. A PDF directly under the FatoresRisco tag takes its item from its label when the label is 4.1 to 4.7; any other label there gives NULL. Text with a NULL item is still searchable, by section.
+\`item\` is set in this order: the element that holds the PDF, when the server's table places it; the label, when it starts with an item number (\`4.6.docx.pdf\` gives 4.6); the first line of the PDF, when it starts with one. A number is kept only when the list below has it under that tag; otherwise \`item\` is NULL. Text with a NULL item is still searchable, by section.
 
 ## Items by section tag
 
-Each item is listed under the tag where CVM's form holds it.
+Each tag holds the items of the sections of annex C of Resolução CVM 80:
 
-- AtividadesEmissor: 1.1 to 1.16
-- ComentariosDiretores: 2.1 to 2.11
-- Projecoes: 3.1, 3.2, 4.1 to 4.7
-- FatoresRisco: 4.1 to 4.7 (the rule above)
-- PoliticaGerenciamentoRiscosEControleInterno: 5.1 to 5.5
-- ControleGrupoEconomico: 6.5, 6.6, 7.1, 7.2, 7.7, 7.8
-- RemuneracaoAdministradores: 8.1, 8.4, 8.6 to 8.10, 8.12 to 8.14, 8.16 to 8.20
-- Auditores: 9.3, 9.4, 10.1 to 10.5
-- TransacoesPartesRelacionadas: 11.1 to 11.3, 12.2, 12.5, 12.8, 12.9
-- ResponsaveisFormulario: 13.1, 13.2
+${TAG_LINES}
 
 ## filing_id
 
