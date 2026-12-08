@@ -21,6 +21,7 @@ export class PeriodService {
     asset_proceedings: "opened_time",
     asset_complaints: "reference_time_start",
     asset_news: "published_time",
+    asset_sanctions: "reference_time_start",
   };
 
   // Why: what a reader sees in a table with no row for a month, so an empty month is not read as missing data.

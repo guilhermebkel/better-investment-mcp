@@ -18,6 +18,7 @@ import type { IndexMembershipProvider } from "@/Protocols/IndexMembershipProvide
 import type { ComplaintsProvider } from "@/Protocols/ComplaintsProviderProtocol.ts";
 import type { BankingProvider } from "@/Protocols/BankingProviderProtocol.ts";
 import type { NewsProvider } from "@/Protocols/NewsProviderProtocol.ts";
+import type { SanctionsProvider } from "@/Protocols/SanctionsProviderProtocol.ts";
 import type { FundProvider } from "@/Protocols/FundProviderProtocol.ts";
 import type { FxProvider } from "@/Protocols/FxProviderProtocol.ts";
 import type { RegistryProvider } from "@/Protocols/RegistryProviderProtocol.ts";
@@ -91,7 +92,8 @@ export type ProviderSettingName
     | "INVESTMENT_MCP_INDEX_MEMBERSHIP_PROVIDER"
     | "INVESTMENT_MCP_COMPLAINTS_PROVIDER"
     | "INVESTMENT_MCP_BANKING_PROVIDER"
-    | "INVESTMENT_MCP_NEWS_PROVIDER";
+    | "INVESTMENT_MCP_NEWS_PROVIDER"
+    | "INVESTMENT_MCP_SANCTIONS_PROVIDER";
 
 export type VendorToProvider<Provider> = Record<string, Provider>;
 
@@ -117,6 +119,7 @@ export type CategoryToVendors = {
   complaints: VendorToProvider<ComplaintsProvider>;
   banking: VendorToProvider<BankingProvider>;
   news: VendorToProvider<NewsProvider>;
+  sanctions: VendorToProvider<SanctionsProvider>;
 };
 
 export type MarketToVendor = Record<string, string>;

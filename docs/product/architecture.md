@@ -68,7 +68,7 @@ One interface per data category, one adapter per vendor (`docs/adr/0005-one-prov
 - `InsuranceProvider`: premiums per insurer. Not built: SUSEP's pages answer HTTP 404 (ADR 0038).
 - `FuelProvider`: fuel sales per distributor. Not built: the dataset's licence is CC BY-ND, and the owner decides on derived values (ADR 0039).
 - `AviationProvider`: passengers per airline. Not built: ANAC's open data host could not be reached (ADR 0040).
-- `SanctionsProvider`: CEIS and CNEP sanctions, linked to a stock by the CNPJ root. Not built: the terms page answers a captcha (ADR 0042).
+- `SanctionsProvider`: CEIS and CNEP sanctions of a company, linked to a stock by the 8-digit CNPJ root (ADR 0049). `INVESTMENT_MCP_SANCTIONS_PROVIDER`. CGU.
 <!-- providers:end -->
 
 `scripts/source-coverage.json` classifies each provider as `implemented`, `planned` or `excluded` with a reason, and `pnpm source:drift` fails when this list and that file disagree.

@@ -109,8 +109,8 @@
       "reason": "ANAC: its open data host could not be reached; no dataset with its columns could be read (ADR 0040)."
     },
     "SanctionsProvider": {
-      "status": "excluded",
-      "reason": "CGU: the terms page answers a captcha; the server never bypasses it (ADR 0042)."
+      "status": "implemented",
+      "reason": "CGU's CEIS and CNEP sanctions (dadosabertos-download.cgu.gov.br, licence and attribution not confirmed), linked to a stock by the 8-digit CNPJ root; the file is found by date, up to 10 days back. The terms page is not read and its captcha is not bypassed (ADR 0049)."
     }
   }
 }

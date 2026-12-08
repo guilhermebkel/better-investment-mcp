@@ -2,6 +2,7 @@ import { BrowserHttpAdapter } from "@/Adapters/Browser/BrowserHttpAdapter.ts";
 import { FallbackHttpAdapter } from "@/Adapters/Browser/FallbackHttpAdapter.ts";
 import { ScopedBrowserHttpAdapter } from "@/Adapters/Browser/ScopedBrowserHttpAdapter.ts";
 import { BcbIfDataAdapter } from "@/Adapters/Bcb/BcbIfDataAdapter.ts";
+import { CguSanctionsAdapter } from "@/Adapters/Cgu/CguSanctionsAdapter.ts";
 import { GdeltAdapter } from "@/Adapters/Gdelt/GdeltAdapter.ts";
 import { ConsumidorGovAdapter } from "@/Adapters/ConsumidorGov/ConsumidorGovAdapter.ts";
 import { B3IndexMembershipAdapter } from "@/Adapters/B3/B3IndexMembershipAdapter.ts";
@@ -162,6 +163,12 @@ export class VendorCatalogService {
       maxBytes: B3CotahistAdapter.MAX_FILE_BYTES,
       timeoutMs: B3CotahistAdapter.TIMEOUT_MS,
     });
+    // Why: the CGU file host is listed exactly; a 403 on a date is an absent file (ADR 0049), so no browser fallback is given to it.
+    const cguHttp = new HttpAdapter({
+      allowedHosts: [CguSanctionsAdapter.HOST],
+      maxBytes: CguSanctionsAdapter.MAX_FILE_BYTES,
+      timeoutMs: CVM_FILE_TIMEOUT_MS,
+    });
     const findFundCnpj = async (ticker: string): Promise<string | undefined> => {
       return (await b3Listing.findFund(ticker))?.legalId;
     };
@@ -207,6 +214,7 @@ export class VendorCatalogService {
       complaints: { consumidor_gov: new ConsumidorGovAdapter(consumidorGovHttp) },
       banking: { bcb: new BcbIfDataAdapter(bcbIfDataHttp, cvmTicker.resolveCnpj) },
       news: { gdelt: new GdeltAdapter(gdeltHttp) },
+      sanctions: { cgu: new CguSanctionsAdapter(cguHttp, cvmTicker.resolveCnpj) },
     };
     return {
       catalog,
