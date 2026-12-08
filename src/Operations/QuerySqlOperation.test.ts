@@ -418,7 +418,7 @@ describe("QuerySqlOperation.execute()", () => {
       expect(answer.message).toContain("0 rows.");
       expect(answer.message).toContain("metric 'fundamental.margem_liquida' is not a known metric. The closest names are fundamental.margemliquida, ");
       expect(answer.message).toContain("A metric is group.name");
-      expect(answer.message).toContain("read the guide topic \"sql\" with get_guide");
+      expect(answer.message).toContain("call get_query_docs with topic \"metrics\".");
     });
 
     it("explains an empty derived metric from its statement lines (issue #76)", async () => {
@@ -438,7 +438,7 @@ describe("QuerySqlOperation.execute()", () => {
       rmSync(directory, { recursive: true, force: true });
       expect(answer.message).toContain("0 rows.");
       expect(answer.message).toContain("'derived.margem_liquida' gave no row for this asset and period.");
-      expect(answer.message).toContain("read the guide topic \"derived\" with get_guide");
+      expect(answer.message).toContain("call get_query_docs with topic \"metrics\".");
     });
 
     it("gives no hint for a name that the store holds", async () => {

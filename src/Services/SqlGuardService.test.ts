@@ -124,10 +124,10 @@ describe("SqlGuardService.checkSql()", () => {
       expect(JSON.stringify(verdict)).toContain(fragment);
     });
 
-    it.each(REFUSED)("refuses %s and names the guide topic sql (AC2)", async (_name, sql) => {
+    it.each(REFUSED)("refuses %s and names the query docs topic tables (AC2)", async (_name, sql) => {
       const verdict = await guard.checkSql(sql);
 
-      expect(JSON.stringify(verdict)).toContain("topic \\\"sql\\\"");
+      expect(JSON.stringify(verdict)).toContain("call get_query_docs with topic \\\"tables\\\"");
     });
   });
 });

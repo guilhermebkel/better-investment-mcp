@@ -27,6 +27,7 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
     + "and literal values; a query without them is refused with the filter to add. Output is limited to "
     + `${OutputLimitService.DEFAULT_LIMITS.maxRows} rows and ${OutputLimitService.DEFAULT_LIMITS.maxChars} characters, `
     + "and a cut is reported. "
+    + "The tables, the metrics and the refusals are in get_query_docs. "
     + "Returns an error when the query is refused or fails.";
 
   readonly name = QuerySqlOperation.NAME;

@@ -134,7 +134,7 @@ export class SqlGuardService implements SqlGuardPort {
     ]);
 
   static readonly MAX_ASSETS = 50;
-  static readonly GUIDE_POINTER = "For the syntax and the filters, read the guide topic \"sql\" with get_guide.";
+  static readonly GUIDE_POINTER = "For the filters, call get_query_docs with topic \"tables\"; for the syntax, topic \"practices\".";
 
   private readonly parser: DatabasePort;
 

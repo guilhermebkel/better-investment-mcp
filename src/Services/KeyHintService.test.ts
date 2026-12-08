@@ -20,7 +20,7 @@ describe("KeyHintService.explain()", () => {
     expect(hints).toHaveLength(1);
     expect(hints[0]).toContain("metric 'fundamental.margem_liquida' is not a known metric. The closest names are fundamental.margemliquida, ");
     expect(hints[0]).toContain("A metric is group.name, for example fundamental.roe");
-    expect(hints[0]).toContain("read the guide topic \"sql\" with get_guide");
+    expect(hints[0]).toContain("call get_query_docs with topic \"metrics\".");
   });
 
   it("gives no hint for a metric the store holds", async () => {
@@ -57,7 +57,7 @@ describe("KeyHintService.explain()", () => {
 
     expect(hints).toHaveLength(1);
     expect(hints[0]).toContain("item '4.10' is not a known item. The closest names are 4.1.");
-    expect(hints[0]).toContain("read the guide topic \"fre\" with get_guide");
+    expect(hints[0]).toContain("call get_query_docs with topic \"tables\".");
   });
 
   it("names the stored filing_id closest to a made-up one, in the form of a real filing", async () => {
@@ -123,7 +123,7 @@ describe("KeyHintService.explainEmpty()", () => {
 
     expect(hints).toHaveLength(1);
     expect(hints[0]).toContain("'derived.margem_liquida' gave no row for this asset and period.");
-    expect(hints[0]).toContain("read the guide topic \"derived\" with get_guide");
+    expect(hints[0]).toContain("call get_query_docs with topic \"metrics\".");
   });
 
   it("gives no hint for a metric that is not derived", () => {

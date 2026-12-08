@@ -1,7 +1,7 @@
 import type { CvmFilingKind } from "@/Protocols/CvmProtocol.ts";
 import type { DatabasePort } from "@/Protocols/DatabaseProtocol.ts";
 import type { DisclosureDocumentType } from "@/Protocols/DocumentTypeProtocol.ts";
-import type { GuideTopic } from "@/Protocols/GetGuideProtocol.ts";
+import type { QueryDocsTopic } from "@/Protocols/GetQueryDocsProtocol.ts";
 import type { KeyColumn, KeyPair } from "@/Protocols/KeyHintProtocol.ts";
 import type { Constraint } from "@/Protocols/SqlGuardProtocol.ts";
 import { DerivedMetricService } from "@/Services/DerivedMetricService.ts";
@@ -27,13 +27,14 @@ export class KeyHintService {
     asset_id: "An asset_id is market:asset_type:code, for example BR:stock:PETR4.",
   };
 
-  static readonly COLUMN_TO_GUIDE: Readonly<Record<KeyColumn, GuideTopic>> = {
-    metric: "sql",
-    document_type: "sql",
-    asset_id: "sql",
-    item: "fre",
-    section: "fre",
-    filing_id: "fre",
+  // Why: the part of get_query_docs that lists the values of each key; the FRE items by section are in get_guide topic fre, which the tables part names.
+  static readonly COLUMN_TO_DOC_TOPIC: Readonly<Record<KeyColumn, QueryDocsTopic>> = {
+    metric: "metrics",
+    document_type: "tables",
+    asset_id: "tables",
+    item: "tables",
+    section: "tables",
+    filing_id: "tables",
   };
 
   // Why: a key in this list is known whatever the store holds, because a load may not have written it yet.
@@ -90,7 +91,7 @@ export class KeyHintService {
     return [
       `${shown} gave no row for this asset and period. A derived metric is computed from the statement lines of the company; `
       + "it is empty when those lines are not loaded, or when the company files other lines (a bank or an insurer; use fundamental.* for them). "
-      + "For the names and the lines to read instead, read the guide topic \"derived\" with get_guide.",
+      + "For the names and the lines to read instead, call get_query_docs with topic \"metrics\".",
     ];
   }
 
@@ -155,8 +156,8 @@ export class KeyHintService {
     const closest = KeyHintService.getClosestKeys(pair.value, knownKeys);
     const shown = pair.value.slice(0, KeyHintService.MAX_VALUE_CHARS);
     const suggestion = closest.length === 0 ? "" : ` The closest names are ${closest.join(", ")}.`;
-    const guide = KeyHintService.COLUMN_TO_GUIDE[pair.column];
+    const part = KeyHintService.COLUMN_TO_DOC_TOPIC[pair.column];
     return `${pair.column} '${shown}' is not a known ${pair.column}.${suggestion} ${KeyHintService.COLUMN_TO_FORM[pair.column]} `
-      + `For the list, read the guide topic "${guide}" with get_guide.`;
+      + `For the list, call get_query_docs with topic "${part}".`;
   }
 }

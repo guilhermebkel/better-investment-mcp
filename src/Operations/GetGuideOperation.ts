@@ -7,7 +7,7 @@ export class GetGuideOperation implements OperationPort<GetGuideInput> {
   static readonly NAME = "getGuide";
 
   readonly name = GetGuideOperation.NAME;
-  readonly description = "Read-only. Returns the guide for one topic: how to write a query for query_sql, with examples. Use it before query_sql when the syntax is unclear. It returns text only.";
+  readonly description = "Read-only. Returns the guide for one topic, with examples that run. For the tables, the metric names and the refusals, use get_query_docs. It returns text only.";
   readonly annotations: OperationAnnotations = {
     readOnlyHint: true,
     idempotentHint: true,
