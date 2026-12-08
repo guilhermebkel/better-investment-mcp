@@ -173,7 +173,7 @@ The source a field is taken from first. CVM for what it carries. Another source 
 _Avoid_: default, main
 
 **Background load**:
-A load that outlives the threshold of `query_sql` (`INVESTMENT_MCP_BACKGROUND_AFTER_SECONDS`, 5 seconds by default). The query answers with the rows already stored and a warning; the load goes on, and Running the query again shows its progress and, once it has finished, the complete rows. Rule in `docs/adr/0022-long-loads-continue-in-the-background.md`.
+A load that outlives the threshold of `query_sql` (`INVESTMENT_MCP_BACKGROUND_AFTER_SECONDS`, 10 seconds by default). The query answers with the rows already stored and a warning; the load goes on, and Running the query again shows its progress and, once it has finished, the complete rows. Rule in `docs/adr/0022-long-loads-continue-in-the-background.md`.
 _Avoid_: job, task
 
 **Load id**:
