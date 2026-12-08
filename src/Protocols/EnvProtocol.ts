@@ -1,5 +1,7 @@
 import type { LogLevel } from "@/Protocols/LogProtocol.ts";
 
+export type SecretEnvName = "INVESTMENT_MCP_HTTP_TOKEN";
+
 export type Env = {
   INVESTMENT_MCP_LOG_LEVEL: LogLevel;
   INVESTMENT_MCP_CACHE_DIR?: string;

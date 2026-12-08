@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { LogUtil } from "@/Utils/LogUtil.ts";
 
 describe("LogUtil.logInfo()", () => {
+  const FAKE_TOKEN = "fake-http-token-12345";
+
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -14,6 +17,16 @@ describe("LogUtil.logInfo()", () => {
 
     expect(stderr).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^\{"time":"[^"]+","level":"info","event":"server_started"\}\n$/u));
     expect(stdout).not.toHaveBeenCalled();
+  });
+
+  it("masks the token of the environment in a field and never writes its value", () => {
+    vi.stubEnv("INVESTMENT_MCP_HTTP_TOKEN", FAKE_TOKEN);
+    const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+
+    LogUtil.logInfo("request.received", { detail: `bearer ${FAKE_TOKEN} was sent` });
+
+    expect(stderr).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/"detail":"bearer \[REDACTED\] was sent"\}\n$/u));
+    expect(stderr.mock.calls[0]?.[0]).not.toContain(FAKE_TOKEN);
   });
 });
 

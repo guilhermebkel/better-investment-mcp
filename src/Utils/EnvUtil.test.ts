@@ -5,6 +5,30 @@ import { InvalidEnvError } from "@/Errors/InvalidEnvError.ts";
 import { DEFAULT_BACKGROUND_AFTER_SECONDS } from "@/Schemas/EnvSchema.ts";
 import { EnvUtil } from "@/Utils/EnvUtil.ts";
 
+describe("EnvUtil.readSecretValues()", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("keeps the token when it has eight characters or more", () => {
+    vi.stubEnv("INVESTMENT_MCP_HTTP_TOKEN", "fake-http-token-12345");
+
+    expect(EnvUtil.readSecretValues()).toStrictEqual(["fake-http-token-12345"]);
+  });
+
+  it("drops a token shorter than eight characters", () => {
+    vi.stubEnv("INVESTMENT_MCP_HTTP_TOKEN", "short");
+
+    expect(EnvUtil.readSecretValues()).toStrictEqual([]);
+  });
+
+  it("returns nothing when the token is not set", () => {
+    vi.stubEnv("INVESTMENT_MCP_HTTP_TOKEN", undefined);
+
+    expect(EnvUtil.readSecretValues()).toStrictEqual([]);
+  });
+});
+
 describe("EnvUtil.read()", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
