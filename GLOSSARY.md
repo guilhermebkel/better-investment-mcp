@@ -22,7 +22,7 @@ _Avoid_: class, category (category means a data category)
 A Brazilian real estate investment fund (fundo de investimento imobiliário) listed on B3.
 
 **Tool**:
-What the client sees: `get_query_docs`, `get_overview`, `get_guide`, `query_sql` or `notify_load_finish`. A tool is exposed by one operation.
+What the client sees: `get_overview`, `get_guide`, `query_sql` or `notify_load_finish`. A tool is exposed by one operation.
 _Avoid_: endpoint, command
 
 **Operation**:
