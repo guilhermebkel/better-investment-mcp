@@ -12,7 +12,7 @@ A new tool needs an ADR first (`docs/product/adding-an-operation.md`). It cannot
 
 ## Decision
 
-1. `get_query_docs` is a read-only tool. It returns the reference of `query_sql` one part at a time: `tables`, `metrics`, `examples`, `practices`, `failures`, `loading` and `gaps`. Without `topic`, it returns an index of the parts.
+1. `get_query_docs` is a read-only tool. It returns the reference of `query_sql` one part at a time: `tables`, `metrics`, `examples`, `practices`, `failures`, `loading` and `gaps`. Without `topic`, it returns an index of the parts. The seven parts are a closed set, so `topic` is an enum (`docs/mcp-standards.md`, "A closed set is an enum"): a topic that is not one of them is refused by the schema before the tool runs, with the SDK's validation error (JSON-RPC -32602), whose message lists the valid parts. The agent then calls again with one of them; no hint is added on top of that message.
 2. A part is built from the code that the server runs, wherever a list exists in code:
    - `tables`: the columns come from the store's `information_schema` when the part is read. The filter of each table comes from `SqlGuardService.TABLE_TO_FILTERS`. A table that the docs do not describe is listed as "not described yet" with its columns, never dropped.
    - `metrics`: the groups that the SQL guard accepts, the closed names of `MetricCatalogService`, and the derived names with their unit (`DerivedMetricService`) and formula. The fundamental names come from the source, so the part does not list them; a wrong name gets the hint of ADR 0050.
