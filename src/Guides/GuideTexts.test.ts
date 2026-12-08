@@ -8,6 +8,9 @@ import { GUIDE_TOPICS } from "@/Schemas/GetGuideSchema.ts";
 import { SqlGuardService } from "@/Services/SqlGuardService.ts";
 
 const EXAMPLE_PATTERN = /```sql\n([\s\S]*?)\n```/gu;
+// Why: a FRE filing_id is fre:<market>:<asset_type>:<code>:<ID_DOC>; an example that writes another value teaches a filing that does not exist.
+const FILING_ID_LITERAL = /filing_id\s*=\s*'([^']*)'/gu;
+const FILING_ID_FORM = /^fre:BR:stock:[A-Z0-9]+:\d+$/u;
 
 const readExamples = (topic: string): string[] => {
   const text = GuideTexts.topicToText[topic as keyof typeof GuideTexts.topicToText];
@@ -54,6 +57,13 @@ describe("GuideTexts.topicToText()", () => {
   it("contains at least one example in the sql and search topics", () => {
     expect(readExamples("sql").length).toBeGreaterThan(0);
     expect(readExamples("search").length).toBeGreaterThan(0);
+  });
+
+  it.each(["fre", "search"])("writes every filing_id in the %s examples in the form of a real one (issue #76)", (topic) => {
+    const filingIds = readExamples(topic).flatMap((sql) => [...sql.matchAll(FILING_ID_LITERAL)].map((match) => match[1] ?? ""));
+
+    expect(filingIds.length).toBeGreaterThan(0);
+    expect(filingIds.filter((filingId) => !FILING_ID_FORM.test(filingId))).toStrictEqual([]);
   });
 
   it("finds the item 8.1 without the items 8.10 to 8.19 when it asks for the item number (AC14)", async () => {

@@ -35,9 +35,9 @@ Name asset_id, and document_type or filing_id. Without them the query is refused
 
 ## Examples
 
-Search one filing only. The filter on filing_id also limits the download to that filing:
+Search one filing only. The filter on filing_id also limits the download to that filing. Take the filing_id from the list of the company's FRE filings in \`asset_filings\` (document_type 'fre'); the value below is the form, \`fre:BR:stock:<code>:<ID_DOC>\`:
 \`\`\`sql
-SELECT filing_id, seq, section, item, page, text, score FROM search_chunks('dividendo dividendos proventos', 'BR:stock:PETR4', 'fre', NULL, 'text') WHERE filing_id = 'fre-1' ORDER BY score DESC LIMIT 5
+SELECT filing_id, seq, section, item, page, text, score FROM search_chunks('dividendo dividendos proventos', 'BR:stock:WEGE3', 'fre', NULL, 'text') WHERE filing_id = 'fre:BR:stock:WEGE3:156519' ORDER BY score DESC LIMIT 5
 \`\`\`
 
 A phrase, on the output of the macro:
@@ -47,10 +47,8 @@ SELECT text, score, section, page FROM search_chunks('participação de mercado'
 
 The neighbours of a hit, read by seq:
 \`\`\`sql
-SELECT seq, section, page, text FROM asset_filing_chunks WHERE asset_id = 'BR:stock:PETR4' AND filing_id = 'fre-1' AND seq BETWEEN 1 AND 3 ORDER BY seq
+SELECT seq, section, page, text FROM asset_filing_chunks WHERE asset_id = 'BR:stock:WEGE3' AND filing_id = 'fre:BR:stock:WEGE3:156519' AND seq BETWEEN 1 AND 3 ORDER BY seq
 \`\`\`
-
-For the reference form (FRE), its item numbers and the sections, read the topic \`fre\`.
 
 ## Notes
 
