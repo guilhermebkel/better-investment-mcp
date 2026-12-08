@@ -40,9 +40,9 @@ Search one filing only. The filter on filing_id also limits the download to that
 SELECT filing_id, seq, section, item, page, text, score FROM search_chunks('dividendo dividendos proventos', 'BR:stock:WEGE3', 'fre', NULL, 'text') WHERE filing_id = 'fre:BR:stock:WEGE3:156519' ORDER BY score DESC LIMIT 5
 \`\`\`
 
-A phrase, on the output of the macro:
+A word that must appear in the text, checked on the output of the macro. The macro ranks the chunks first, so a word the ranking does not reach returns no row; a word common in the filing keeps the answer full:
 \`\`\`sql
-SELECT text, score, section, page FROM search_chunks('participação de mercado', 'BR:stock:PETR4', 'fre', NULL, 'text') WHERE text ILIKE '%participação de mercado%' ORDER BY score DESC LIMIT 10
+SELECT text, score, section, page FROM search_chunks('dividendos', 'BR:stock:PETR4', 'fre', NULL, 'text') WHERE text ILIKE '%dividendos%' ORDER BY score DESC LIMIT 10
 \`\`\`
 
 The neighbours of a hit, read by seq:
