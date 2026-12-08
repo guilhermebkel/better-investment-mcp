@@ -15,8 +15,8 @@ const PDF_SUFFIX = /\.pdf$/iu;
 const DOCX_SUFFIX = /(?: docx|\.docx)+$/iu;
 const UNNAMED_ITEM = "documento";
 const FRE_ROOT = "<XmlFormularioReferencia";
-// Why: an item number starts a label or the first line of a PDF; the match stops before a digit, so 1.01 is read as 1.01 (not in the catalog) and never as 1.0.
-const ITEM_PREFIX = /^(\d{1,2}\.\d{1,2})(?!\d)/u;
+// Why: an item number starts a label or the first line of a PDF, optionally after the word "item" and with one lowercase letter glued to it (10.3d); the match stops before a digit or another letter, so 1.01 is read as 1.01 (not in the catalog), never as 1.0, and 10.3dd gives no item.
+const ITEM_PREFIX = /^(?:item\s+)?(\d{1,2}\.\d{1,2})[a-z]?(?![a-z\d])/u;
 const ITEM_TOKEN = /(?<!\d)\d{1,2}\.\d{1,2}(?!\d)/gu;
 const LINE_BREAK = /\r?\n/u;
 // Why: the item number is CVM's, not the company's: it is read first from the element that holds each item PDF inside its section tag, through this table (issue #61, S11; ADR 0043). The rows were read from the labels of five forms measured on 2026-11-15; the items 13.1 and 13.2 were checked against annex C of Resolução CVM 80 (ADR 0052).

@@ -107,6 +107,31 @@ describe("FormReferenceService.readItemNumber()", () => {
   });
 
   it.each([
+    ["10.3"],
+    ["10.3d"],
+    ["item 10.3d"],
+  ])("reads the item of a PDF under RecursosHumanos from its label %s", (label) => {
+    const [section] = parse("<RecursosHumanos><NomeArquivoPdf>x</NomeArquivoPdf></RecursosHumanos>").childNodes
+      .filter((node): node is HTMLElement => node instanceof HTMLElement);
+
+    const item = FormReferenceService.readItemNumber(section!, section!, label);
+
+    expect(item).toBe("10.3");
+  });
+
+  it.each([
+    ["10.3dd"],
+    ["IUH - 1.3"],
+  ])("gives NULL to the label %s under RecursosHumanos", (label) => {
+    const [section] = parse("<RecursosHumanos><NomeArquivoPdf>x</NomeArquivoPdf></RecursosHumanos>").childNodes
+      .filter((node): node is HTMLElement => node instanceof HTMLElement);
+
+    const item = FormReferenceService.readItemNumber(section!, section!, label);
+
+    expect(item).toBeNull();
+  });
+
+  it.each([
     ["IUH - 1.3"],
     ["4.8"],
     ["FRE 2026"],
