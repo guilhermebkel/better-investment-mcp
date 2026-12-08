@@ -43,6 +43,8 @@ const FAILURE_WINDOW_MINUTES = 60;
 
 export class LoaderService implements LoaderPort {
   static readonly MAX_PARALLEL_LOADS = 4;
+  // Why: the source a fundamental computed from the CVM statements is recorded under in cache_runs (ADR 0020, ADR 0055); the rows carry the unit derived_from_cvm.
+  static readonly CVM_DERIVED_SOURCE = "cvm-derived";
   // Why: a source that keeps failing (StatusInvest answers 403 to this server) is not asked again on every query; after this many failures in the window the load is refused until the window has passed.
   static readonly MAX_FAILED_ATTEMPTS = 3;
   static readonly FAILURE_WINDOW_MS = FAILURE_WINDOW_MINUTES * MS_PER_MINUTE;
@@ -163,6 +165,7 @@ export class LoaderService implements LoaderPort {
       status: result.errorMessage === undefined ? "loaded" : "failed",
       source: result.source,
       isFallback: result.isFallback,
+      ...LoaderService.buildDerivedFlag(result),
       rowsWritten: result.rowsWritten,
       ...(period === undefined ? {} : { period }),
       ...error,
@@ -218,6 +221,9 @@ export class LoaderService implements LoaderPort {
       return { rowsWritten: 0, isFallback: false, errorMessage: LoaderService.describe(error) };
     }
     const fetched = await this.fetchWithFallback(resolved, requirement, window);
+    if (LoaderService.isFundamentalFallbackDue(requirement, fetched)) {
+      return this.loadFundamentalsFromCvm(requirement, window, fetched.errorMessage ?? `${fetched.vendor} returned no row`);
+    }
     const runId = await this.store.cache.startRun({
       category: requirement.category,
       assetId: LoaderService.buildAssetId(requirement),
@@ -483,14 +489,102 @@ export class LoaderService implements LoaderPort {
     return { ...fallbackAttempt, vendor: fallback.vendor, isFallback: true };
   }
 
+  private static buildDerivedFlag(result: CacheLoadResult): { isDerivedFromCvm?: true } {
+    return result.isDerivedFromCvm === true ? { isDerivedFromCvm: true } : {};
+  }
+
+  private static isFundamentalFallbackDue(requirement: Requirement, fetched: FetchOutcome): boolean {
+    // Why: a fundamental that StatusInvest does not answer (a failure, or no row for the asset) is computed from the CVM statements under the same name (ADR 0055); a load that answered is never replaced.
+    if (requirement.category !== "fundamentals") {
+      return false;
+    }
+    return fetched.result === undefined || LoaderService.readRowCount(fetched.result) === 0;
+  }
+
+  private async loadFundamentalsFromCvm(
+    requirement: Requirement,
+    window: PeriodWindow | undefined,
+    primaryError: string,
+  ): Promise<CacheLoadResult> {
+    const assetId = LoaderService.buildAssetId(requirement);
+    const statementsError = await this.ensureStatementsForFallback(requirement, window);
+    if (statementsError !== undefined) {
+      return {
+        rowsWritten: 0,
+        source: LoaderService.CVM_DERIVED_SOURCE,
+        isFallback: false,
+        errorMessage: `${primaryError}; the CVM statements it is computed from failed: ${statementsError}`,
+      };
+    }
+    const lines = await DerivedMetricService.readLines(this.store.writer, assetId);
+    const rows: ProviderRow[] = DerivedMetricService.computeFundamentals(lines)
+      .filter((row) => window === undefined || (row.end >= window.from && row.end <= window.to))
+      .map((row) => ({
+        asset_id: assetId,
+        metric: row.metric,
+        reference_time_start: row.start,
+        reference_time_end: row.end,
+        value: row.value,
+        unit: row.unit,
+        version: row.version,
+      }));
+    if (rows.length === 0) {
+      return {
+        rowsWritten: 0,
+        source: LoaderService.CVM_DERIVED_SOURCE,
+        isFallback: false,
+        errorMessage: `${primaryError}; no fundamental indicator can be computed from the CVM statements of ${requirement.ticker} (a bank or an insurer files other lines)`,
+      };
+    }
+    const runId = await this.store.cache.startRun({
+      category: requirement.category,
+      assetId,
+      source: LoaderService.CVM_DERIVED_SOURCE,
+      ...(window === undefined ? {} : { period: window }),
+    });
+    LogUtil.logWarn("load.fallback.cvm", { assetId, reason: primaryError });
+    try {
+      const outcome = await this.writeInTransaction(
+        requirement,
+        { source: LoaderService.CVM_DERIVED_SOURCE, tables: { asset_metrics: rows } },
+        window,
+      );
+      await this.store.cache.finishRun(runId, { rowsRead: outcome.rowsWritten });
+      return {
+        rowsWritten: outcome.rowsWritten,
+        source: LoaderService.CVM_DERIVED_SOURCE,
+        isFallback: false,
+        isDerivedFromCvm: true,
+      };
+    } catch (error) {
+      const errorMessage = LoaderService.describe(error);
+      await this.store.cache.finishRun(runId, { rowsRead: 0, errorMessage });
+      return { rowsWritten: 0, source: LoaderService.CVM_DERIVED_SOURCE, isFallback: false, errorMessage };
+    }
+  }
+
+  private async ensureStatementsForFallback(
+    requirement: Requirement,
+    window: PeriodWindow | undefined,
+  ): Promise<string | undefined> {
+    const assetId = LoaderService.buildAssetId(requirement);
+    if (await this.store.cache.isFresh("statements", assetId, window)) {
+      return undefined;
+    }
+    const statements: Requirement = { ...requirement, category: "statements" };
+    const result = await this.load(statements, window);
+    return result.errorMessage;
+  }
+
   private static async fetchOnce(provider: ProviderPort, request: ProviderRequest): Promise<FetchAttempt> {
     try {
       const result: ProviderResult = ProviderResultSchema.parse(await provider.fetchTables(request));
       return { result, errorMessage: undefined, isFallbackBlocked: false };
     } catch (error) {
+      // Why: the class of the error is named with its message, so a failure of a CVM load says what kind of failure it was (ADR 0015).
       return {
         result: undefined,
-        errorMessage: `${provider.vendor} failed: ${LoaderService.describe(error)}`,
+        errorMessage: `${provider.vendor} failed (${LoaderService.readErrorClass(error)}): ${LoaderService.describe(error)}`,
         isFallbackBlocked: error instanceof CvmFailureError,
       };
     }
@@ -725,6 +819,10 @@ export class LoaderService implements LoaderPort {
       return undefined;
     }
     return { from: firstDate, to: lastDate };
+  }
+
+  private static readErrorClass(error: unknown): string {
+    return error instanceof Error ? error.constructor.name : "unknown";
   }
 
   private static describe(error: unknown): string {

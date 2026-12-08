@@ -421,6 +421,36 @@ describe("QuerySqlOperation.execute()", () => {
       expect(answer.message).toContain("call get_query_docs with topic \"metrics\".");
     });
 
+    it("says when a fundamental came from the CVM statements, because StatusInvest did not answer (ADR 0055)", async () => {
+      const directory = mkdtempSync(TEMP_PREFIX);
+      vi.spyOn(process.stderr, "write").mockReturnValue(true);
+      const store = await StoreService.open(
+        { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_DIR: directory, INVESTMENT_MCP_CACHE_TTL_SECONDS: 60 },
+        () => START_MS,
+      );
+      const operation = new QuerySqlOperation({
+        loader: {
+          ensure: () => Promise.resolve([{
+            category: "fundamentals",
+            market: "BR",
+            ticker: "PETR4",
+            status: "loaded",
+            isFallback: false,
+            isDerivedFromCvm: true,
+            rowsWritten: 1,
+            outsidePeriod: 0,
+          }]),
+        },
+        guard: new SqlGuardService(store.writer),
+        openReader: () => store.openReader(),
+      });
+      const answer = await operation.execute({ sql: "SELECT value, unit FROM asset_metrics WHERE asset_id = 'BR:stock:PETR4' AND metric = 'fundamental.margemliquida'" });
+      store.close();
+      rmSync(directory, { recursive: true, force: true });
+      expect(answer.message).toContain("Some fundamental.* rows were computed from the CVM statements, because StatusInvest did not answer");
+      expect(answer.structuredResult).toMatchObject({ loaded: [expect.objectContaining({ isDerivedFromCvm: true })] });
+    });
+
     it("explains an empty derived metric from its statement lines (issue #76)", async () => {
       const directory = mkdtempSync(TEMP_PREFIX);
       vi.spyOn(process.stderr, "write").mockReturnValue(true);

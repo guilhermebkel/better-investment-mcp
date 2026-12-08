@@ -1,9 +1,12 @@
 import type { DatabasePort } from "@/Protocols/DatabaseProtocol.ts";
 import type {
   DerivedName,
+  FallbackFundamentalName,
+  FallbackRow,
   DerivedRow,
   DerivedUnit,
   GrowthRule,
+  NamedFallbackValue,
   NamedValue,
   RemovedDerivedMetric,
   StatementLine,
@@ -17,6 +20,10 @@ const YEAR_LENGTH = 4;
 const INSERT_BATCH_ROWS = 200;
 const NO_AMOUNT = 0;
 const COLUMNS_PER_ROW = 7;
+const FIVE_YEARS = 5;
+const PERCENT = 100;
+const FUNDAMENTAL_PREFIX = "fundamental.";
+export const DERIVED_FROM_CVM_UNIT = "derived_from_cvm";
 
 export class DerivedMetricService {
   static readonly PREFIX = "derived.";
@@ -24,7 +31,14 @@ export class DerivedMetricService {
   // Why: the consolidated statements (con) are the basis; the key is statement.<statement>.<code> as the CVM adapter writes it, with the dots of the account code as underscores.
   static readonly LINE_TO_METRIC: Readonly<Record<StatementLineName, string>> = {
     revenue: "statement.dre_con.3_01",
+    gross_profit: "statement.dre_con.3_03",
+    ebit: "statement.dre_con.3_05",
     net_income: "statement.dre_con.3_11",
+    net_income_controllers: "statement.dre_con.3_11_01",
+    current_assets: "statement.bpa_con.1_01",
+    current_liabilities: "statement.bpp_con.2_01",
+    equity: "statement.bpp_con.2_03",
+    equity_controllers: "statement.bpp_con.2_03_01",
     cash: "statement.bpa_con.1_01_01",
     short_investments: "statement.bpa_con.1_01_02",
     short_term_loans: "statement.bpp_con.2_01_04",
@@ -73,13 +87,59 @@ export class DerivedMetricService {
     ];
   }
 
-  static async write(writer: DatabasePort, assetId: string): Promise<number> {
-    // Why: the rows are written with the writer, inside the transaction of the statements load, so a failed load leaves the previous derived rows in place.
-    const rows = await writer.readRows(
+  static async readLines(reader: DatabasePort, assetId: string): Promise<StatementLine[]> {
+    const rows = await reader.readRows(
       "SELECT CAST(reference_time_start AS VARCHAR) AS start, CAST(reference_time_end AS VARCHAR) AS end, metric, value, version FROM asset_metrics WHERE asset_id = ? AND metric LIKE 'statement.%'",
       [assetId],
     );
-    const lines = rows.flatMap((row) => DerivedMetricService.readStatementLine(row));
+    return rows.flatMap((row) => DerivedMetricService.readStatementLine(row));
+  }
+
+  static computeFundamentals(lines: readonly StatementLine[]): FallbackRow[] {
+    // Why: the fundamental indicators StatusInvest publishes, computed from the same statement lines, with StatusInvest's formula and scale (ADR 0055). A margin, a return and a growth are percent; a debt over EBIT or over equity is a multiple.
+    const periods = [...DerivedMetricService.groupPeriods(lines).values()];
+    const annuals = periods
+      .filter((period) => period.start !== period.end && DerivedMetricService.isAnnual(period))
+      .toSorted((left, right) => left.end.localeCompare(right.end));
+    const stocks = periods.filter((period) => period.start === period.end);
+    const endToStock = new Map(stocks.map((stock) => [stock.end, stock]));
+    const yearRows = annuals.flatMap((annual) => {
+      const values = annual.lineToValue;
+      const stock = endToStock.get(annual.end);
+      const netDebt = DerivedMetricService.readNetDebt(stock?.lineToValue);
+      const named: NamedFallbackValue[] = [
+        ["margemliquida", DerivedMetricService.readPercent(values.net_income_controllers, values.revenue)],
+        ["margembruta", DerivedMetricService.readPercent(values.gross_profit, values.revenue)],
+        ["margemebit", DerivedMetricService.readPercent(values.ebit, values.revenue)],
+        ["roe", DerivedMetricService.readPercent(values.net_income_controllers, stock?.lineToValue.equity_controllers)],
+        ["liquidezcorrente", DerivedMetricService.readRatio(stock?.lineToValue.current_assets, stock?.lineToValue.current_liabilities)],
+        ["dividaliquida_ebit", DerivedMetricService.readRatio(netDebt, values.ebit)],
+        ["dividaliquida_patrimonioliquido", DerivedMetricService.readRatio(netDebt, stock?.lineToValue.equity)],
+      ];
+      return named.flatMap(([name, value]) => {
+        return value === undefined ? [] : [DerivedMetricService.buildFallbackRow(name, annual, value)];
+      });
+    });
+    const growthRows = [
+      ["receitas_cagr5", "revenue"],
+      ["lucros_cagr5", "net_income_controllers"],
+    ] as const;
+    const grown = growthRows.flatMap(([name, line]) => annuals.flatMap((current) => {
+      const baseEnd = DerivedMetricService.shiftYears(current.end, -FIVE_YEARS);
+      const base = annuals.find((candidate) => candidate.end === baseEnd);
+      const currentValue = current.lineToValue[line];
+      const value = base === undefined || currentValue === undefined
+        ? undefined
+        : DerivedMetricService.readCagr(base.lineToValue[line], currentValue, FIVE_YEARS);
+      const period = { start: base?.start ?? current.start, end: current.end, version: current.version };
+      return value === undefined ? [] : [DerivedMetricService.buildFallbackRow(name, period, value * PERCENT)];
+    }));
+    return [...yearRows, ...grown];
+  }
+
+  static async write(writer: DatabasePort, assetId: string): Promise<number> {
+    // Why: the rows are written with the writer, inside the transaction of the statements load, so a failed load leaves the previous derived rows in place.
+    const lines = await DerivedMetricService.readLines(writer, assetId);
     const derived = DerivedMetricService.compute(lines);
     await writer.run("DELETE FROM asset_metrics WHERE asset_id = ? AND metric LIKE 'derived.%'", [assetId]);
     const placeholder = `(${Array.from({ length: COLUMNS_PER_ROW }, () => "?").join(", ")})`;
@@ -189,6 +249,37 @@ export class DerivedMetricService {
     const grossDebt = DerivedMetricService.readGrossDebt(values);
     const cash = DerivedMetricService.readCash(values);
     return grossDebt === undefined || cash === undefined ? undefined : grossDebt - cash;
+  }
+
+  private static readRatio(numerator: number | undefined, denominator: number | undefined): number | undefined {
+    // Why: a ratio is written only over a positive denominator; a negative equity or a zero revenue gives no ratio that means anything.
+    if (numerator === undefined || denominator === undefined || denominator <= 0) {
+      return undefined;
+    }
+    return numerator / denominator;
+  }
+
+  private static readPercent(numerator: number | undefined, denominator: number | undefined): number | undefined {
+    return DerivedMetricService.buildPercent(DerivedMetricService.readRatio(numerator, denominator));
+  }
+
+  private static buildPercent(value: number | undefined): number | undefined {
+    return value === undefined ? undefined : value * PERCENT;
+  }
+
+  private static buildFallbackRow(
+    name: FallbackFundamentalName,
+    period: Pick<StatementPeriod, "start" | "end" | "version">,
+    value: number,
+  ): FallbackRow {
+    return {
+      value,
+      metric: `${FUNDAMENTAL_PREFIX}${name}`,
+      start: period.start,
+      end: period.end,
+      unit: DERIVED_FROM_CVM_UNIT,
+      version: period.version,
+    };
   }
 
   private static isAnnual(period: StatementPeriod): boolean {

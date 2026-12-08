@@ -2,7 +2,7 @@ export const DERIVED_GUIDE = `# Derived guide
 
 A derived metric is a value that the server computes from the statement lines of a company (statement.*, the consolidated DFP and ITR filings loaded from CVM). Its metric is derived.<name>, in asset_metrics, and it is written in the same load as its statement lines, so it is read like any other metric.
 
-For margins, returns, net debt over EBIT and five-year growth, use fundamental.* first: StatusInvest publishes them (topic fundamental in get_query_docs). They are in percent (4.16 is 4.16%), as_published. The derived metrics below are only what StatusInvest does not publish.
+For margins, returns, net debt over EBIT and five-year growth, use fundamental.* first: StatusInvest publishes them (topic fundamental in get_query_docs). They are in percent (4.16 is 4.16%), as_published. When StatusInvest does not answer for a stock, the same names are computed from the CVM statements with unit derived_from_cvm, on the same scale; the answer says so. The derived metrics below are only what StatusInvest does not publish.
 
 ## Names
 

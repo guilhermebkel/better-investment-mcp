@@ -18,6 +18,7 @@ export type LoadedEntry = {
   status: LoadStatus;
   source?: string;
   isFallback: boolean;
+  isDerivedFromCvm?: boolean;
   rowsWritten: number;
   period?: Period;
   error?: string;

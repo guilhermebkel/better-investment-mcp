@@ -149,6 +149,9 @@ _Avoid_: forecast, projection
 **Derived metric**:
 A value (`derived.<name>`, for example `derived.divida_liquida` or `derived.receita_cagr3`) that the server computes from the consolidated statement lines of a company, in the same load as those lines (ADR 0051, amended by ADR 0054). It is not a figure the company files. Margins and returns are not derived: StatusInvest's `fundamental.*` gives them, in percent.
 
+**Fallback fundamental**:
+A `fundamental.<indicator>` row that the server computes from the CVM statements, because StatusInvest did not answer for the stock. Its unit is `derived_from_cvm` and its scale is StatusInvest's (ADR 0055). The answer of `query_sql` says when one is in it.
+
 **Statement line**:
 One account of a CVM statement, stored as `statement.<statement>.<code>` (for example `statement.dre_con.3_01`, the revenue). A derived metric is computed from statement lines.
 

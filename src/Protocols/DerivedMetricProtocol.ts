@@ -8,7 +8,24 @@ export type RemovedDerivedMetric
 export type DerivedUnit = "ratio" | "brl";
 
 export type StatementLineName
-  = "revenue" | "net_income" | "cash" | "short_investments" | "short_term_loans" | "long_term_loans";
+  = "revenue" | "gross_profit" | "ebit" | "net_income" | "net_income_controllers"
+    | "current_assets" | "current_liabilities" | "equity" | "equity_controllers"
+    | "cash" | "short_investments" | "short_term_loans" | "long_term_loans";
+
+export type FallbackFundamentalName
+  = "margemliquida" | "margembruta" | "margemebit" | "roe" | "liquidezcorrente"
+    | "dividaliquida_ebit" | "dividaliquida_patrimonioliquido" | "receitas_cagr5" | "lucros_cagr5";
+
+export type NamedFallbackValue = [FallbackFundamentalName, number | undefined];
+
+export type FallbackRow = {
+  metric: string;
+  start: string;
+  end: string;
+  value: number;
+  unit: "derived_from_cvm";
+  version: number | null;
+};
 
 export type StatementLine = {
   metric: string;

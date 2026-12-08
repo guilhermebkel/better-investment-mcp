@@ -113,6 +113,7 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
       QuerySqlOperation.describePeriods(loaded),
       QuerySqlOperation.describeScans(loaded),
       QuerySqlOperation.describeIndexFailures(loaded),
+      QuerySqlOperation.describeDerivedFundamentals(loaded),
       QuerySqlOperation.describeFundTables(sql, rows.length),
       keyHints.map((hint) => ` ${hint}`).join(""),
       QuerySqlOperation.describeCut(limited),
@@ -215,6 +216,14 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
     // Why: an attachment of the notes that is not a readable PDF is skipped, and the answer says so (issue #61, S31).
     const attachments = skipped > 0 ? ` ${skipped} attachment(s) of the notes were not a readable PDF and were skipped.` : "";
     return `${pages}${attachments}`;
+  }
+
+  private static describeDerivedFundamentals(loaded: LoadedEntry[]): string {
+    // Why: a fundamental computed from the CVM statements carries the same name as StatusInvest's, so the answer says when it served the rows (ADR 0055, which amends ADR 0020).
+    if (!loaded.some((entry) => entry.isDerivedFromCvm === true)) {
+      return "";
+    }
+    return " Some fundamental.* rows were computed from the CVM statements, because StatusInvest did not answer for this asset (unit derived_from_cvm). They follow StatusInvest's formulas for the names in get_query_docs topic metrics; a bank or an insurer gets none.";
   }
 
   private static describeIndexFailures(loaded: LoadedEntry[]): string {

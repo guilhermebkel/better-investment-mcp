@@ -19,6 +19,7 @@ export type CacheLoadResult = {
   rowsWritten: number;
   source?: string;
   isFallback: boolean;
+  isDerivedFromCvm?: boolean;
   errorMessage?: string;
   itemErrors?: string[];
   pagesWithoutText?: number;

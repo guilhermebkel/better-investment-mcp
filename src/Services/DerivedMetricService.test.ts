@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DuckDbAdapter } from "@/Adapters/DuckDb/DuckDbAdapter.ts";
 import type { DerivedName, StatementLine, StatementLineName } from "@/Protocols/DerivedMetricProtocol.ts";
-import { DerivedMetricService } from "@/Services/DerivedMetricService.ts";
+import { DERIVED_FROM_CVM_UNIT, DerivedMetricService } from "@/Services/DerivedMetricService.ts";
 
 const ASSET_ID = "BR:stock:WEGE3";
 const OTHER_ASSET_ID = "BR:stock:PETR4";
@@ -177,6 +177,61 @@ describe("DerivedMetricService.compute()", () => {
 
   it("writes no row for a company without statement lines", () => {
     expect(DerivedMetricService.compute([])).toStrictEqual([]);
+  });
+});
+
+describe("DerivedMetricService.computeFundamentals()", () => {
+  const FIVE_YEAR_BASE_START = "2019-01-01";
+  const FIVE_YEAR_BASE_END = "2019-12-31";
+
+  const readFundamental = (rows: readonly MetricRow[], name: string): number | undefined => {
+    return rows.find((row) => row.metric === `fundamental.${name}`)?.value;
+  };
+
+  it("computes the StatusInvest margins, ROE, liquidity and debt ratios in its scale, and the five-year growth in percent", () => {
+    const lines = [
+      ...buildYearLines(YEAR_START, YEAR_END, REVENUE),
+      buildLine("gross_profit", YEAR_START, YEAR_END, 400),
+      buildLine("ebit", YEAR_START, YEAR_END, 200),
+      buildLine("net_income_controllers", YEAR_START, YEAR_END, 100),
+      buildLine("current_assets", YEAR_END, YEAR_END, 500),
+      buildLine("current_liabilities", YEAR_END, YEAR_END, 250),
+      buildLine("equity", YEAR_END, YEAR_END, 800),
+      buildLine("equity_controllers", YEAR_END, YEAR_END, 600),
+      buildLine("revenue", FIVE_YEAR_BASE_START, FIVE_YEAR_BASE_END, 250),
+      buildLine("net_income_controllers", FIVE_YEAR_BASE_START, FIVE_YEAR_BASE_END, 25),
+    ];
+    const rows = DerivedMetricService.computeFundamentals(lines);
+
+    expect(readFundamental(rows, "margemliquida")).toBe(10);
+    expect(readFundamental(rows, "margembruta")).toBe(40);
+    expect(readFundamental(rows, "margemebit")).toBe(20);
+    expect(readFundamental(rows, "roe")).toBeCloseTo((100 / 600) * 100, CAGR_PRECISION);
+    expect(readFundamental(rows, "liquidezcorrente")).toBe(2);
+    expect(readFundamental(rows, "receitas_cagr5")).toBeCloseTo((4 ** (1 / 5) - 1) * 100, CAGR_PRECISION);
+    expect(readFundamental(rows, "lucros_cagr5")).toBeCloseTo((4 ** (1 / 5) - 1) * 100, CAGR_PRECISION);
+    expect(rows.map((row) => row.unit)).toStrictEqual(rows.map(() => DERIVED_FROM_CVM_UNIT));
+  });
+
+  it("writes no multiple over EBIT for a negative EBIT, which StatusInvest would publish as a negative value", () => {
+    const lines = [
+      ...buildYearLines(YEAR_START, YEAR_END, REVENUE),
+      buildLine("ebit", YEAR_START, YEAR_END, -50),
+    ];
+    const rows = DerivedMetricService.computeFundamentals(lines);
+
+    expect(readFundamental(rows, "dividaliquida_ebit")).toBeUndefined();
+  });
+
+  it("writes no ROE for a negative controllers' equity, because the ratio means nothing", () => {
+    const lines = [
+      ...buildYearLines(YEAR_START, YEAR_END, REVENUE),
+      buildLine("net_income_controllers", YEAR_START, YEAR_END, 100),
+      buildLine("equity_controllers", YEAR_END, YEAR_END, -40),
+    ];
+    const rows = DerivedMetricService.computeFundamentals(lines);
+
+    expect(readFundamental(rows, "roe")).toBeUndefined();
   });
 });
 

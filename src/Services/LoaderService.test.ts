@@ -7,6 +7,7 @@ import { HttpRefusedError } from "@/Errors/HttpRefusedError.ts";
 import type { ProviderRequest, ProviderResult, ProviderRow, VendorToProvider } from "@/Protocols/ProviderProtocol.ts";
 import type { PeriodBounds } from "@/Protocols/PeriodProtocol.ts";
 import type { Requirement } from "@/Protocols/SqlGuardProtocol.ts";
+import { DERIVED_FROM_CVM_UNIT } from "@/Services/DerivedMetricService.ts";
 import { LoaderService } from "@/Services/LoaderService.ts";
 import { ProviderRegistryService } from "@/Services/ProviderRegistryService.ts";
 import { StoreService } from "@/Services/StoreService.ts";
@@ -21,6 +22,9 @@ const QUOTE_DATE = "2026-11-06";
 const QUOTE_NEXT_DATE = "2026-11-07";
 const PETR4: Requirement = { table: "asset_quotes", category: "quotes", market: "BR", ticker: "PETR4", assetType: "stock" };
 const PETR4_ASSET_ID = "BR:stock:PETR4";
+const STATEMENT_REVENUE_METRIC = "statement.dre_con.3_01";
+const FUNDAMENTAL_MARGIN = "fundamental.margemliquida";
+const YEAR_END_DATE = "2024-12-31";
 
 const quoteRow = (date: string, close: number): Record<string, string | number> => ({
   asset_id: PETR4_ASSET_ID, reference_time_start: date, reference_time_end: date, close,
@@ -94,7 +98,7 @@ const buildStatementRequirement = (period?: PeriodBounds): Requirement => ({
 
 const buildStatementRow = (periodStart: string, periodEnd: string): ProviderRow => ({
   asset_id: PETR4_ASSET_ID,
-  metric: "statement.dre_con.3_01",
+  metric: STATEMENT_REVENUE_METRIC,
   reference_time_start: periodStart,
   reference_time_end: periodEnd,
   value: 1000,
@@ -108,6 +112,196 @@ const readStoredPeriodEnds = async (store: StoreService): Promise<string[]> => {
 };
 
 describe("LoaderService.ensure()", () => {
+  describe("the fundamentals of a stock when StatusInvest does not answer (ADR 0055)", () => {
+    const FUNDAMENTAL_PERIOD = { from: START_2024, to: YEAR_END_DATE };
+    const YEAR_END_2024 = YEAR_END_DATE;
+    const WEGE3_ASSET_ID = "BR:stock:WEGE3";
+    const FUNDAMENTALS_REQUIREMENT: Requirement = {
+      table: "asset_metrics",
+      category: "fundamentals",
+      market: "BR",
+      ticker: "WEGE3",
+      assetType: "stock",
+      period: FUNDAMENTAL_PERIOD,
+    };
+    const STATEMENT_LINES_2024: [string, number][] = [
+      [STATEMENT_REVENUE_METRIC, 1000],
+      ["statement.dre_con.3_03", 400],
+      ["statement.dre_con.3_05", 200],
+      ["statement.dre_con.3_11", 150],
+      ["statement.dre_con.3_11_01", 100],
+    ];
+    const BALANCE_LINES_2024: [string, number][] = [
+      ["statement.bpa_con.1_01", 500],
+      ["statement.bpa_con.1_01_01", 50],
+      ["statement.bpp_con.2_01", 250],
+      ["statement.bpp_con.2_01_04", 100],
+      ["statement.bpp_con.2_02_01", 300],
+      ["statement.bpp_con.2_03", 800],
+      ["statement.bpp_con.2_03_01", 600],
+    ];
+
+    const buildStatementRow = (metric: string, value: number, date: string, start: string): ProviderRow => ({
+      metric,
+      value,
+      asset_id: WEGE3_ASSET_ID,
+      reference_time_start: start,
+      reference_time_end: date,
+      unit: "brl",
+      version: 1,
+    });
+
+    const buildStatementRows = (): ProviderRow[] => [
+      ...STATEMENT_LINES_2024.map(([metric, value]) => buildStatementRow(metric, value, YEAR_END_2024, START_2024)),
+      ...BALANCE_LINES_2024.map(([metric, value]) => buildStatementRow(metric, value, YEAR_END_2024, YEAR_END_2024)),
+    ];
+
+    let directory: string;
+    let store: StoreService;
+    let statusInvest: FakeProvider<"fundamentals">;
+    let cvm: FakeProvider<"statements">;
+    let statementsRespond: () => Promise<ProviderResult>;
+
+    beforeEach(async () => {
+      directory = mkdtempSync(TEMP_PREFIX);
+      vi.spyOn(process.stderr, "write").mockReturnValue(true);
+      store = await StoreService.open(
+        { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_DIR: directory, INVESTMENT_MCP_CACHE_TTL_SECONDS: TTL_SECONDS },
+        () => START_MS,
+      );
+      statementsRespond = () => Promise.resolve({ source: "cvm", tables: { asset_metrics: buildStatementRows() } });
+      statusInvest = new FakeProvider({
+        category: "fundamentals",
+        vendor: "statusinvest",
+        markets: ["BR"],
+        assetTypes: ["stock"],
+        respond: () => Promise.reject(new Error("StatusInvest answered 403")),
+      });
+      cvm = new FakeProvider({
+        category: "statements",
+        vendor: "cvm",
+        markets: ["BR"],
+        assetTypes: ["stock"],
+        respond: () => statementsRespond(),
+      });
+    });
+
+    afterEach(() => {
+      store.close();
+      vi.restoreAllMocks();
+      rmSync(directory, { recursive: true, force: true });
+    });
+
+    const buildLoader = (): LoaderService => {
+      const catalog = {
+        ...ProviderRegistryService.buildEmptyCatalog(),
+        fundamentals: { statusinvest: statusInvest },
+        statements: { cvm },
+      } as ReturnType<typeof ProviderRegistryService.buildEmptyCatalog>;
+      const registry = new ProviderRegistryService({
+        INVESTMENT_MCP_LOG_LEVEL: "error",
+        INVESTMENT_MCP_CACHE_TTL_SECONDS: TTL_SECONDS,
+        INVESTMENT_MCP_FUNDAMENTALS_PROVIDER: "BR:statusinvest",
+        INVESTMENT_MCP_STATEMENTS_PROVIDER: "BR:cvm",
+      }, catalog);
+      return new LoaderService(store, registry, () => Promise.resolve(), () => new Date(START_MS));
+    };
+
+    const readFundamentals = (): Promise<Record<string, unknown>[]> => store.writer.readRows(
+      "SELECT metric, value, unit FROM asset_metrics WHERE asset_id = ? AND metric LIKE 'fundamental.%' ORDER BY metric",
+      [WEGE3_ASSET_ID],
+    );
+
+    it("writes the fundamentals computed from the CVM statements, under the StatusInvest names, marked derived_from_cvm", async () => {
+      const [entry] = await buildLoader().ensure([FUNDAMENTALS_REQUIREMENT]);
+
+      expect(entry?.status).toBe("loaded");
+      expect(entry?.isDerivedFromCvm).toBe(true);
+      expect(statusInvest.calls).toBe(1);
+      expect(cvm.calls).toBe(1);
+      const rows = await readFundamentals();
+      const readValue = (metric: string): unknown => rows.find((row) => row.metric === metric)?.value;
+      expect(readValue(FUNDAMENTAL_MARGIN)).toBe(10);
+      expect(readValue("fundamental.margembruta")).toBe(40);
+      expect(readValue("fundamental.margemebit")).toBe(20);
+      expect(readValue("fundamental.liquidezcorrente")).toBe(2);
+      expect(readValue("fundamental.dividaliquida_ebit")).toBeCloseTo(1.75, 10);
+      expect(readValue("fundamental.dividaliquida_patrimonioliquido")).toBeCloseTo(0.4375, 10);
+      expect(readValue("fundamental.roe")).toBeCloseTo((100 / 600) * 100, 10);
+      expect(rows.map((row) => row.unit)).toStrictEqual(rows.map(() => DERIVED_FROM_CVM_UNIT));
+    });
+
+    it("never replaces a StatusInvest answer: a load that answered computes nothing and calls no statements", async () => {
+      statusInvest = new FakeProvider({
+        category: "fundamentals",
+        vendor: "statusinvest",
+        markets: ["BR"],
+        assetTypes: ["stock"],
+        respond: () => Promise.resolve({
+          source: "statusinvest",
+          tables: {
+            asset_metrics: [{
+              asset_id: WEGE3_ASSET_ID,
+              metric: FUNDAMENTAL_MARGIN,
+              reference_time_start: FUNDAMENTAL_PERIOD.from,
+              reference_time_end: YEAR_END_2024,
+              value: 12.5,
+              unit: "as_published",
+              version: null,
+            }],
+          },
+        }),
+      });
+
+      const [entry] = await buildLoader().ensure([FUNDAMENTALS_REQUIREMENT]);
+
+      expect(entry?.status).toBe("loaded");
+      expect(entry?.isDerivedFromCvm).toBeUndefined();
+      expect(cvm.calls).toBe(0);
+      expect(await readFundamentals()).toStrictEqual([{ metric: FUNDAMENTAL_MARGIN, value: 12.5, unit: "as_published" }]);
+    });
+
+    it("fills the fundamentals when StatusInvest answers with no row for the asset", async () => {
+      statusInvest = new FakeProvider({
+        category: "fundamentals",
+        vendor: "statusinvest",
+        markets: ["BR"],
+        assetTypes: ["stock"],
+        respond: () => Promise.resolve({ source: "statusinvest", tables: { asset_metrics: [] } }),
+      });
+
+      const [entry] = await buildLoader().ensure([FUNDAMENTALS_REQUIREMENT]);
+
+      expect(entry?.isDerivedFromCvm).toBe(true);
+      expect((await readFundamentals()).length).toBeGreaterThan(0);
+    });
+
+    it("gives no fundamental row, and says so, for a company whose statements have none of the lines (a bank or an insurer)", async () => {
+      statementsRespond = () => Promise.resolve({
+        source: "cvm",
+        tables: { asset_metrics: [buildStatementRow("statement.bpp_con.2_03", 800, YEAR_END_2024, YEAR_END_2024)] },
+      });
+
+      const [entry] = await buildLoader().ensure([FUNDAMENTALS_REQUIREMENT]);
+
+      expect(entry?.status).toBe("failed");
+      expect(entry?.error).toContain("no fundamental indicator can be computed from the CVM statements of WEGE3");
+      expect(entry?.error).toContain("a bank or an insurer");
+      expect(await readFundamentals()).toStrictEqual([]);
+    });
+
+    it("reports the class of a CVM failure of the statements it needs, with the StatusInvest failure", async () => {
+      statementsRespond = () => Promise.reject(new CvmFailureError("the file could not be read"));
+
+      const [entry] = await buildLoader().ensure([FUNDAMENTALS_REQUIREMENT]);
+
+      expect(entry?.status).toBe("failed");
+      expect(entry?.error).toContain("StatusInvest answered 403");
+      expect(entry?.error).toContain("the CVM statements it is computed from failed");
+      expect(entry?.error).toContain("CvmFailureError");
+    });
+  });
+
   let directory: string;
   let nowMs: number;
   let store: StoreService;
@@ -199,9 +393,9 @@ describe("LoaderService.ensure()", () => {
       const [entry] = await loader.ensure([PETR4]);
       const runs = await store.writer.readRows("SELECT error FROM load_runs ORDER BY started_at DESC LIMIT 1");
 
-      expect(entry).toMatchObject({ status: "failed", error: "primary failed: Yahoo answered with a rate limit" });
+      expect(entry).toMatchObject({ status: "failed", error: "primary failed (Error): Yahoo answered with a rate limit" });
       expect(await readStoredCloses()).toStrictEqual([31]);
-      expect(runs).toStrictEqual([{ error: "primary failed: Yahoo answered with a rate limit" }]);
+      expect(runs).toStrictEqual([{ error: "primary failed (Error): Yahoo answered with a rate limit" }]);
     });
   });
 
@@ -641,7 +835,7 @@ describe("LoaderService.ensure()", () => {
           value,
           asset_id: PETR4_ASSET_ID,
           reference_time_start: START_2024,
-          reference_time_end: "2024-12-31",
+          reference_time_end: YEAR_END_DATE,
           unit: "brl",
           version: 1,
         });
@@ -649,9 +843,9 @@ describe("LoaderService.ensure()", () => {
           source: "primary",
           tables: {
             [CVM_STATEMENTS_TABLE]: [
-              buildYearRow("statement.dre_con.3_01", 1000),
+              buildYearRow(STATEMENT_REVENUE_METRIC, 1000),
               buildYearRow("statement.dre_con.3_11", 100),
-              { ...buildYearRow("statement.bpa_con.1_01_01", 40), reference_time_start: "2024-12-31" },
+              { ...buildYearRow("statement.bpa_con.1_01_01", 40), reference_time_start: YEAR_END_DATE },
             ],
           },
         });
@@ -785,7 +979,7 @@ describe("LoaderService.ensure()", () => {
         respond = () => Promise.reject(new CvmFailureError("HTTP error: the vendor answered with status 500"));
         const [entry] = await buildLoader().ensure([buildStatementRequirement(PERIOD_2024Q1)]);
         expect(entry?.status).toBe("failed");
-        expect(entry?.error).toBe("primary failed: CVM: HTTP error: the vendor answered with status 500");
+        expect(entry?.error).toBe("primary failed (CvmFailureError): CVM: HTTP error: the vendor answered with status 500");
         expect(entry?.isFallback).toBe(false);
         expect(fallback.calls).toBe(0);
       });

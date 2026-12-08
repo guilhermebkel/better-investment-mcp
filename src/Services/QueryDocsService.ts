@@ -94,7 +94,7 @@ export class QueryDocsService {
       "Metric groups. asset_metrics.metric is group.name, compared with = or IN:",
       ...groupLines,
       `Closed names, spelled exactly as here: ${closedNames.join(", ")}.`,
-      "For a margin, a return, net debt over EBIT or a five-year growth, use fundamental.* first: StatusInvest's yearly values, as_published, in percent (4.16 is 4.16%).",
+      "For a margin, a return, net debt over EBIT or a five-year growth, use fundamental.* first: StatusInvest's yearly values, as_published, in percent (4.16 is 4.16%). When StatusInvest does not answer for an asset, the CVM statements compute the same names, with unit derived_from_cvm.",
       "Derived names that the server no longer writes, and their fundamental.* names:",
       ...replacedLines,
       "Derived metrics, computed by the server (unit, then formula):",

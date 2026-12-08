@@ -88,6 +88,7 @@ Every number observed over time, one row per metric and period. Key `(asset_id, 
 | Metric | Unit | Asset | Period | Source area |
 | --- | --- | --- | --- | --- |
 | `fundamental.<indicator>` | `as_published`: margins, returns and growth in percent (`margemliquida` 4.16 is 4.16%); `dividaliquida_ebit` a multiple | stock | year | StatusInvest |
+| `fundamental.<indicator>` (margemliquida, margembruta, margemebit, roe, liquidezcorrente, dividaliquida_ebit, dividaliquida_patrimonioliquido, receitas_cagr5, lucros_cagr5) | `derived_from_cvm`: the same scale as StatusInvest's unit, computed from the CVM statements when StatusInvest does not answer (ADR 0055) | stock | year | CVM statements, computed; the load's source is `cvm-derived` |
 | `statement.<statement>.<code>` (for example `statement.dre_con.3_01`) | `brl` | stock | quarter, year to date, or year | CVM ITR and DFP |
 | `fii.<column>` | `brl` | FII | month | CVM monthly FII files; StatusInvest |
 | `fund.quota` | `brl_per_quota` | fund | day | CVM daily files |

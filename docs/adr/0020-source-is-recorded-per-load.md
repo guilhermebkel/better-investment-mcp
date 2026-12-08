@@ -11,6 +11,10 @@ Every data table had a `source` column, and every answer of `query_sql` named th
 - The answer of `query_sql` does not name the vendor, nor whether a fallback served the load. It says what was loaded, its period and any error. `get_overview` does not name it either.
 - The `asset_coverage` view does not show the vendor. `cache_runs` is still queryable and keeps it.
 
+## Amended by ADR 0055
+
+- The answer of `query_sql` names a fallback in one case: when a fundamental came from the CVM statements because StatusInvest did not answer. The load entry carries `isDerivedFromCvm: true` and the answer has one note. The vendor (`source`) and the other fallbacks stay unnamed.
+
 ## Not decided here
 
 - The meaning of a column that a vendor does not fill (for example `quotes.adj_close` from B3) is stated in `data-map.md`, not recorded per row.
