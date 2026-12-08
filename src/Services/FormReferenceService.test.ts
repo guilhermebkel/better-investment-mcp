@@ -156,6 +156,38 @@ describe("FormReferenceService.readItemNumber()", () => {
     const item = FormReferenceService.readItemNumber(section, element, "4.6");
     expect(item).toBeNull();
   });
+
+  // Why: OutrasInfRelev appears twice in each of these tags, so the element names no item; the label decides (layer 2).
+  it.each([
+    ["ControleGrupoEconomico", "6.6"],
+    ["ControleGrupoEconomico", "7.8"],
+    ["Auditores", "9.4"],
+    ["Auditores", "10.5"],
+    ["TransacoesPartesRelacionadas", "11.3"],
+    ["TransacoesPartesRelacionadas", "12.9"],
+  ])("does not give the duplicated element of %s the item of its twin; the label %s decides", (tag, label) => {
+    const [section, element] = readSectionAndElement(tag, "OutrasInfRelev");
+
+    const item = FormReferenceService.readItemNumber(section, element, label);
+
+    expect(item).toBe(label);
+  });
+
+  it("gives NULL to a duplicated element whose label names no item (layers 2 and 3 are the only sources)", () => {
+    const [section, element] = readSectionAndElement("ControleGrupoEconomico", "OutrasInfRelev");
+
+    const item = FormReferenceService.readItemNumber(section, element, "Outras informações");
+
+    expect(item).toBeNull();
+  });
+
+  it("still gives the item of an element that the table lists once (layer 1 is kept)", () => {
+    const [section, element] = readSectionAndElement("ControleGrupoEconomico", "OrganogramaAcionistasGrupoEconomico");
+
+    const item = FormReferenceService.readItemNumber(section, element, "Outro rótulo");
+
+    expect(item).toBe("6.5");
+  });
 });
 
 describe("FormReferenceService.readHeaderItem()", () => {

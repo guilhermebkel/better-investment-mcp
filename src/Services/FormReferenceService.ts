@@ -106,11 +106,12 @@ const FRE_ITEM_ROWS: readonly (readonly [FreSectionTag, string, string])[] = [
 ];
 const groupItemRows = (
   rows: readonly (readonly [FreSectionTag, string, string])[],
-): ReadonlyMap<string, ReadonlyMap<string, string>> => {
-  const sectionToItems = new Map<string, Map<string, string>>();
+): ReadonlyMap<string, ReadonlyMap<string, string | null>> => {
+  const sectionToItems = new Map<string, Map<string, string | null>>();
   for (const [section, element, item] of rows) {
-    const elementToItem = sectionToItems.get(section) ?? new Map<string, string>();
-    elementToItem.set(element, item);
+    const elementToItem = sectionToItems.get(section) ?? new Map<string, string | null>();
+    // Why: an element that the table lists twice in one tag (OutrasInfRelev in 6.6 and 7.8, 9.4 and 10.5, 11.3 and 12.9) names no item; it maps to null, so layers 2 and 3 decide.
+    elementToItem.set(element, elementToItem.has(element) ? null : item);
     sectionToItems.set(section, elementToItem);
   }
   return sectionToItems;
@@ -182,7 +183,7 @@ export class FormReferenceService {
     // Why: the item number has three sources in this order: the element that holds the PDF (layer 1), then the label when it starts with an item number (layer 2), then the first line of the PDF text (layer 3, readHeaderItem). Each one is checked against the catalog and the tag (ADR 0052).
     if (parent !== section) {
       const fromElement = SECTION_TO_ELEMENT_TO_ITEM.get(section.rawTagName)?.get(parent.rawTagName);
-      if (fromElement !== undefined) {
+      if (fromElement !== undefined && fromElement !== null) {
         return fromElement;
       }
     }
