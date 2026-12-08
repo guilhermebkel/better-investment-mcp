@@ -84,7 +84,7 @@ describe("McpServerSurface.build()", () => {
       expect(result.isError).toBe(false);
       const text = JSON.stringify(result.content);
       expect(text).toContain(USAGE_NOTICE);
-      expect(text).toContain("Guide topics for get_guide: sql, search, sources, analysis, fre, limits.");
+      expect(text).toContain("Guide topics for get_guide: sql, search, sources, analysis, fre, limits, derived.");
     });
 
     it("refuses an extra field", async () => {

@@ -9,9 +9,11 @@ Every asset table needs WHERE asset_id, compared with = or IN and literal values
 - asset_filing_chunks needs document_type or filing_id.
 - asset_coverage and load_runs need no filter.
 
-A query without its filter is refused, and the answer names the filter to add. A join works when each asset table in it has its own asset_id filter.
+A query without its filter is refused, and the answer names it. A join needs an asset_id filter on each asset table.
 
-A period filter on reference_time_start (ex_time for asset_dividends) makes the loader load the years of that period. Without one, the current year and the two before it load.
+A period filter on reference_time_start (ex_time for asset_dividends) makes the loader load those years. Without one, the current year and the two before it load.
+
+For ratios and growth rates, read the guide topic "derived".
 
 ## Examples
 

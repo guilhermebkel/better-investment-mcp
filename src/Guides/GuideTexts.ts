@@ -1,6 +1,7 @@
 import type { GuideTopic } from "@/Protocols/GetGuideProtocol.ts";
 import { LIMITS_GUIDE } from "@/Guides/LimitsGuide.ts";
 import { ANALYSIS_GUIDE } from "@/Guides/AnalysisGuide.ts";
+import { DERIVED_GUIDE } from "@/Guides/DerivedGuide.ts";
 import { FRE_GUIDE } from "@/Guides/FreGuide.ts";
 import { SEARCH_GUIDE } from "@/Guides/SearchGuide.ts";
 import { SOURCES_GUIDE } from "@/Guides/SourcesGuide.ts";
@@ -17,5 +18,6 @@ export class GuideTexts {
     analysis: ANALYSIS_GUIDE,
     fre: FRE_GUIDE,
     limits: LIMITS_GUIDE,
+    derived: DERIVED_GUIDE,
   };
 }

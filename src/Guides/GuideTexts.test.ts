@@ -25,6 +25,9 @@ const seedDatabase = async (database: DatabasePort): Promise<void> => {
   await database.run(`INSERT INTO asset_metrics (asset_id, metric, reference_time_start, reference_time_end, value, unit) VALUES
     ('BR:stock:PETR4', 'fundamental.roe', DATE '2024-01-01', DATE '2024-12-31', 0.12, 'as_published'),
     ('BR:stock:PETR4', 'statement.dre_con.3_01', DATE '2024-07-01', DATE '2024-09-30', 300.5, 'brl'),
+    ('BR:stock:PETR4', 'derived.margem_liquida', DATE '2024-01-01', DATE '2024-12-31', 0.1, 'ratio'),
+    ('BR:stock:PETR4', 'derived.divida_liquida', DATE '2024-12-31', DATE '2024-12-31', 325, 'brl'),
+    ('BR:stock:PETR4', 'derived.receita_cagr3', DATE '2021-01-01', DATE '2024-12-31', 0.2, 'ratio'),
     ('BR:fii:KNRI11', 'fii.net_worth', DATE '2025-01-01', DATE '2025-01-31', 1000000, 'brl'),
     ('BR:index:IPCA', 'macro.value', DATE '2025-01-01', DATE '2025-01-31', 0.16, 'percent_per_month'),
     ('BR:treasury:SELIC_2029-03-01', 'treasury.buy_rate', DATE '2026-11-06', DATE '2026-11-06', 0.02, 'percent_per_year'),
