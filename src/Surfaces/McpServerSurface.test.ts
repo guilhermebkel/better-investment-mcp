@@ -29,7 +29,7 @@ describe("McpServerSurface.build()", () => {
         openReader: () => store.openReader(),
       },
       overview: { cacheTtlSeconds: 60, readLoaded: () => Promise.resolve([]) },
-      queryDocs: { readColumns: () => Promise.resolve([]) },
+      guide: { readColumns: () => Promise.resolve([]) },
       notifyLoadFinish: { jobs: { subscribe: () => "unknown" }, callback: { post: () => Promise.resolve() } },
     };
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -46,11 +46,11 @@ describe("McpServerSurface.build()", () => {
   });
 
   describe("when a client lists the tools", () => {
-    it("gets get_query_docs, get_overview, get_guide, query_sql and notify_load_finish; only notify_load_finish is not read-only", async () => {
+    it("gets get_overview, get_guide, query_sql and notify_load_finish; only notify_load_finish is not read-only", async () => {
       const { tools } = await client.listTools();
 
-      expect(tools.map((tool) => tool.name)).toStrictEqual(["get_query_docs", "get_overview", "get_guide", "query_sql", "notify_load_finish"]);
-      expect(tools.map((tool) => tool.annotations?.readOnlyHint)).toStrictEqual([true, true, true, true, false]);
+      expect(tools.map((tool) => tool.name)).toStrictEqual(["get_overview", "get_guide", "query_sql", "notify_load_finish"]);
+      expect(tools.map((tool) => tool.annotations?.readOnlyHint)).toStrictEqual([true, true, true, false]);
     });
 
     it("gets a strict input schema for query_sql that refuses extra fields", async () => {
@@ -65,9 +65,9 @@ describe("McpServerSurface.build()", () => {
       expect(client.getInstructions()).toContain("The server only reads, except notify_load_finish");
     });
 
-    it("says to call get_query_docs first, then query_sql", () => {
-      expect(client.getInstructions()).toContain("Call get_query_docs first");
-      expect(client.getInstructions()).toContain("Then write the query for query_sql.");
+    it("says to call get_guide first, then query_sql", () => {
+      expect(client.getInstructions()).toContain("Call get_guide first");
+      expect(client.getInstructions()).toContain("before you write the query for query_sql.");
     });
 
     it("says to run the same query again while a load is still running", () => {
@@ -98,7 +98,7 @@ describe("McpServerSurface.build()", () => {
       expect(result.isError).toBe(false);
       const text = JSON.stringify(result.content);
       expect(text).toContain(USAGE_NOTICE);
-      expect(text).toContain("Guide topics for get_guide: sql, search, sources, analysis, fre, limits, derived.");
+      expect(text).toContain("Guide topics for get_guide: overview, tables, metrics, sql, search, sources, analysis, fre, limits, derived.");
     });
 
     it("refuses an extra field", async () => {
@@ -111,42 +111,35 @@ describe("McpServerSurface.build()", () => {
 
   describe("when get_guide is called with a topic that does not exist", () => {
     it("refuses the call and lists the valid topics", async () => {
-      const result = await client.callTool({ name: "get_guide", arguments: { topic: "tables" } });
+      const result = await client.callTool({ name: "get_guide", arguments: { topic: "pricing" } });
 
       expect(result.isError).toBe(true);
-      expect(JSON.stringify(result)).toContain("expected one of \\\"sql\\\"|\\\"search\\\"|\\\"sources\\\"|\\\"analysis\\\"|\\\"fre\\\"|\\\"limits\\\"");
-    });
-  });
-
-  describe("when get_query_docs is called without a topic", () => {
-    it("answers with the index of the parts", async () => {
-      const result = await client.callTool({ name: "get_query_docs", arguments: {} });
-
-      expect(result.isError).toBe(false);
-      expect(JSON.stringify(result.content)).toContain("- tables: every table and view");
-    });
-  });
-
-  describe("when get_query_docs is called with a topic", () => {
-    it("answers with that part", async () => {
-      const result = await client.callTool({ name: "get_query_docs", arguments: { topic: "gaps" } });
-
-      expect(result.isError).toBe(false);
-      expect(JSON.stringify(result.content)).toContain("Known gaps, with what to do about each one.");
-    });
-
-    it("refuses a topic that is not a part and lists the parts", async () => {
-      const result = await client.callTool({ name: "get_query_docs", arguments: { topic: "tables_all" } });
-
-      expect(result.isError).toBe(true);
-      expect(JSON.stringify(result)).toContain("expected one of \\\"tables\\\"|\\\"metrics\\\"|\\\"examples\\\"|\\\"practices\\\"|\\\"failures\\\"|\\\"loading\\\"|\\\"gaps\\\"");
+      expect(JSON.stringify(result)).toContain("expected one of \\\"overview\\\"|\\\"tables\\\"|\\\"metrics\\\"|\\\"sql\\\"|\\\"search\\\"|\\\"sources\\\"");
     });
 
     it("refuses an extra field", async () => {
-      const result = await client.callTool({ name: "get_query_docs", arguments: { topic: "gaps", verbose: true } });
+      const result = await client.callTool({ name: "get_guide", arguments: { topic: "sql", verbose: true } });
 
       expect(result.isError).toBe(true);
-      expect(JSON.stringify(result)).toContain("Invalid arguments for tool get_query_docs");
+      expect(JSON.stringify(result)).toContain("Invalid arguments for tool get_guide");
+    });
+  });
+
+  describe("when get_guide is called with the tables topic", () => {
+    it("answers with the tables the store reports", async () => {
+      const result = await client.callTool({ name: "get_guide", arguments: { topic: "tables" } });
+
+      expect(result.isError).toBe(false);
+      expect(JSON.stringify(result.content)).toContain("Tables of query_sql.");
+    });
+  });
+
+  describe("when get_guide is called with the metrics topic", () => {
+    it("answers with the metric groups", async () => {
+      const result = await client.callTool({ name: "get_guide", arguments: { topic: "metrics" } });
+
+      expect(result.isError).toBe(false);
+      expect(JSON.stringify(result.content)).toContain("Metric groups.");
     });
   });
 

@@ -465,7 +465,7 @@ describe("QuerySqlOperation.execute()", () => {
       expect(answer.message).toContain("0 rows.");
       expect(answer.message).toContain("metric 'fundamental.margem_liquida' is not a known metric. The closest names are fundamental.margemliquida, ");
       expect(answer.message).toContain("A metric is group.name");
-      expect(answer.message).toContain("call get_query_docs with topic \"metrics\".");
+      expect(answer.message).toContain("call get_guide with topic \"metrics\".");
     });
 
     it("says when a fundamental came from the CVM statements, because StatusInvest did not answer (ADR 0055)", async () => {

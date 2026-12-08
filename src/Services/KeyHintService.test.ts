@@ -4,7 +4,7 @@ import { DuckDbSchemaAdapter } from "@/Adapters/DuckDb/DuckDbSchemaAdapter.ts";
 import type { DatabasePort } from "@/Protocols/DatabaseProtocol.ts";
 import { KeyHintService } from "@/Services/KeyHintService.ts";
 
-const METRICS_TOPIC_CALL = "call get_query_docs with topic \"metrics\".";
+const METRICS_TOPIC_CALL = "call get_guide with topic \"metrics\".";
 
 const openStore = async (): Promise<DatabasePort> => {
   const database = await DuckDbAdapter.openWriter(":memory:");
@@ -129,7 +129,7 @@ describe("KeyHintService.explain()", () => {
 
     expect(hints).toHaveLength(1);
     expect(hints[0]).toContain("item '4.10' is not a known item. The closest names are 4.1.");
-    expect(hints[0]).toContain("call get_query_docs with topic \"tables\".");
+    expect(hints[0]).toContain("call get_guide with topic \"tables\".");
   });
 
   it("names the stored filing_id closest to a made-up one, in the form of a real filing", async () => {

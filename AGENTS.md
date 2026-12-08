@@ -2,7 +2,7 @@
 
 An open-source MCP server that gives AI agents data on Brazilian assets (US stocks later): prices, dividends, fundamentals, company filings and FII reports, and macro series. The agent reads everything with one SQL tool over a local DuckDB cache that the server fills on demand. The server writes only to its own cache file; the outbound calls are the load notice of ADR 0028 and, for StatusInvest and the other sources that answer 403 (ADR 0048), a browser read after a plain request gets a 403; the browser is on by default (`INVESTMENT_MCP_BROWSER=auto`) and starts only after a 403, `off` disables it and `on` forces it for StatusInvest. Vocabulary is in `GLOSSARY.md`; decisions are in `docs/adr/`; planned work is in GitHub issues.
 
-Today the server exposes <!-- tools:count -->5<!-- /tools:count --> tools: `get_query_docs`, `get_overview`, `get_guide` and `query_sql` are read-only; `notify_load_finish` sends one notice to a URL the caller gives (ADR 0028). The data store and the data behind them come in later issues. Every data provider is listed with its status in `scripts/source-coverage.json`.
+Today the server exposes <!-- tools:count -->4<!-- /tools:count --> tools: `get_overview`, `get_guide` and `query_sql` are read-only; `notify_load_finish` sends one notice to a URL the caller gives (ADR 0028). The data store and the data behind them come in later issues. Every data provider is listed with its status in `scripts/source-coverage.json`.
 
 ## Layout
 
@@ -15,7 +15,7 @@ Folders are created when the first file needs them.
 - `src/Services/`: business rules (SQL guard, cache, loader), dependencies through the constructor.
 - `src/Adapters/<Vendor>/`: one external service each (`DuckDb/`, `Yahoo/`, `Cvm/`, `StatusInvest/`, `Fnet/`, `Bcb/`).
 - `src/Operations/`: one class per tool, names in English; each implements `OperationPort`.
-- `src/Guides/`: the text of each `get_guide` topic, one file per topic, checked by a test for size and examples; `QueryDocsTexts.ts` holds the prose of the `get_query_docs` parts.
+- `src/Guides/`: the text of each `get_guide` topic, one file per topic, checked by a test for size and examples; `StoreTexts.ts` holds the store texts (table purposes, metric groups) that the `tables` and `metrics` topics read, built by `src/Services/StoreGuideService.ts`.
 - `src/Surfaces/`: the MCP surface that exposes the operations, the operation manifest and the builders of the MCP server.
 - `src/Setup/`: the entry points that start the program: stdio, HTTP (`INVESTMENT_MCP_TRANSPORT=http`), `init` and `health`; `src/main.ts` calls them. They never import an adapter.
 - `src/Testing/`: test doubles and fixtures; only tests import it.

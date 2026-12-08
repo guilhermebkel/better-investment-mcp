@@ -2,11 +2,11 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CallbackAdapter } from "@/Adapters/Callback/CallbackAdapter.ts";
 import type { Env } from "@/Protocols/EnvProtocol.ts";
 import { DEFAULT_BACKGROUND_AFTER_SECONDS } from "@/Schemas/EnvSchema.ts";
-import { StoreColumnRowsSchema } from "@/Schemas/GetQueryDocsSchema.ts";
+import { StoreColumnRowsSchema } from "@/Schemas/GetGuideSchema.ts";
 import { LoadJobService } from "@/Services/LoadJobService.ts";
 import { LoaderService } from "@/Services/LoaderService.ts";
 import { ProviderRegistryService } from "@/Services/ProviderRegistryService.ts";
-import { QueryDocsService } from "@/Services/QueryDocsService.ts";
+import { StoreGuideService } from "@/Services/StoreGuideService.ts";
 import { SqlGuardService } from "@/Services/SqlGuardService.ts";
 import { StoreService } from "@/Services/StoreService.ts";
 import { VendorCatalogService } from "@/Services/VendorCatalogService.ts";
@@ -40,11 +40,11 @@ export class McpRuntimeSurface {
         jobs,
         callback: new CallbackAdapter(),
       },
-      queryDocs: {
+      guide: {
         readColumns: async () => {
           const reader = await store.openReader();
           try {
-            return StoreColumnRowsSchema.parse(await reader.readRows(QueryDocsService.COLUMNS_SQL));
+            return StoreColumnRowsSchema.parse(await reader.readRows(StoreGuideService.COLUMNS_SQL));
           } finally {
             reader.close();
           }

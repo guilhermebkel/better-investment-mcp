@@ -1,7 +1,7 @@
 import type { CvmFilingKind } from "@/Protocols/CvmProtocol.ts";
 import type { DatabasePort } from "@/Protocols/DatabaseProtocol.ts";
 import type { DisclosureDocumentType } from "@/Protocols/DocumentTypeProtocol.ts";
-import type { QueryDocsTopic } from "@/Protocols/GetQueryDocsProtocol.ts";
+import type { GuideTopic } from "@/Protocols/GetGuideProtocol.ts";
 import type { RemovedDerivedMetric } from "@/Protocols/DerivedMetricProtocol.ts";
 import type { KeyColumn, KeyPair } from "@/Protocols/KeyHintProtocol.ts";
 import type { Constraint } from "@/Protocols/SqlGuardProtocol.ts";
@@ -29,8 +29,8 @@ export class KeyHintService {
     asset_id: "An asset_id is market:asset_type:code, for example BR:stock:PETR4.",
   };
 
-  // Why: the part of get_query_docs that lists the values of each key; the FRE items by section are in get_guide topic fre, which the tables part names.
-  static readonly COLUMN_TO_DOC_TOPIC: Readonly<Record<KeyColumn, QueryDocsTopic>> = {
+  // Why: the guide topic that lists the values of each key; the FRE items by section are in topic fre, which the tables topic names.
+  static readonly COLUMN_TO_DOC_TOPIC: Readonly<Record<KeyColumn, GuideTopic>> = {
     metric: "metrics",
     document_type: "tables",
     asset_id: "tables",
@@ -105,7 +105,7 @@ export class KeyHintService {
     const noRows = names.map((name) => KeyHintService.describeNoRow(name, asset)).join(" ");
     return `${noRows} `
       + "The fundamentals come from StatusInvest. The CVM fallback (derived_from_cvm rows) fills only some of them, and it does not cover financial companies such as banks and insurers: for those, StatusInvest is the source. "
-      + "For the names and their units, call get_query_docs with topic \"metrics\".";
+      + "For the names and their units, call get_guide with topic \"metrics\".";
   }
 
   private static describeNoRow(name: string, asset: string): string {
@@ -123,7 +123,7 @@ export class KeyHintService {
     // Why: a derived metric has no row when the statement lines it is computed from are not loaded, or the company files other lines (a bank or an insurer); the answer then says so, from the name alone.
     return `${KeyHintService.formatNames(names)} gave no row for this asset and period. A derived metric is computed from the statement lines of the company; `
       + "it is empty when those lines are not loaded, or when the company files other lines (a bank or an insurer; use fundamental.* for them). "
-      + "For the names and the lines to read instead, call get_query_docs with topic \"metrics\".";
+      + "For the names and the lines to read instead, call get_guide with topic \"metrics\".";
   }
 
   private static describeGrowthEmpty(names: readonly string[]): string {
@@ -237,7 +237,7 @@ export class KeyHintService {
     const replacement = KeyHintService.readReplacement(pair);
     if (replacement !== undefined) {
       return `metric '${pair.value}' is no longer computed. Use ${replacement} instead: StatusInvest's yearly value, as_published, `
-        + "in percent for margins and returns (read the unit). For the list, call get_query_docs with topic \"metrics\".";
+        + "in percent for margins and returns (read the unit). For the list, call get_guide with topic \"metrics\".";
     }
     const storedRows = await this.reader.readRows(await this.readStoredSql(pair));
     const storedKeys = storedRows.map((row) => String(row.key));
@@ -248,6 +248,6 @@ export class KeyHintService {
     const suggestion = closest.length === 0 ? "" : ` The closest names are ${closest.join(", ")}.`;
     const part = KeyHintService.COLUMN_TO_DOC_TOPIC[pair.column];
     return `${pair.column} '${shown}' is not a known ${pair.column}.${suggestion} ${KeyHintService.COLUMN_TO_FORM[pair.column]} `
-      + `For the list, call get_query_docs with topic "${part}".`;
+      + `For the list, call get_guide with topic "${part}".`;
   }
 }

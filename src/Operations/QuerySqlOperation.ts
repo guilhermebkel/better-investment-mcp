@@ -31,7 +31,7 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
     + "and literal values; a query without them is refused with the filter to add. Output is limited to "
     + `${OutputLimitService.DEFAULT_LIMITS.maxRows} rows and ${OutputLimitService.DEFAULT_LIMITS.maxChars} characters, `
     + "and a cut is reported. "
-    + "The tables, the metrics and the refusals are in get_query_docs. "
+    + "The tables, the metrics and the refusals are in get_guide. "
     + "Returns an error when the query is refused or fails.";
 
   readonly name = QuerySqlOperation.NAME;
@@ -238,7 +238,7 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
     const origin = isFromLoad
       ? "Some fundamental.* rows were computed from the CVM statements, because StatusInvest did not answer for this asset (unit derived_from_cvm)."
       : "Some fundamental.* rows in this answer were computed from the CVM statements, because StatusInvest did not answer for their asset (unit derived_from_cvm).";
-    return ` ${origin} They follow StatusInvest's formulas for the names in get_query_docs topic metrics; a bank or an insurer gets none. `
+    return ` ${origin} They follow StatusInvest's formulas for the names in get_guide topic metrics; a bank or an insurer gets none. `
       + `${PROVISIONAL_FALLBACK_NOTE} An answer can hold rows of both units, so read the unit column before you compare them.`;
   }
 

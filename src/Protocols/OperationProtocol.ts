@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { QueryDocsDependencies } from "@/Protocols/GetQueryDocsProtocol.ts";
+import type { GuideDependencies } from "@/Protocols/GetGuideProtocol.ts";
 import type { OverviewDependencies } from "@/Protocols/GetOverviewProtocol.ts";
 import type { NotifyLoadFinishDependencies } from "@/Protocols/NotifyLoadFinishProtocol.ts";
 import type { QuerySqlDependencies } from "@/Protocols/QuerySqlProtocol.ts";
@@ -30,6 +30,6 @@ export interface OperationPort<Input> {
 export type OperationDependencies = {
   querySql: QuerySqlDependencies;
   overview: OverviewDependencies;
-  queryDocs: QueryDocsDependencies;
+  guide: GuideDependencies;
   notifyLoadFinish: NotifyLoadFinishDependencies;
 };

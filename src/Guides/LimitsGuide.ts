@@ -1,27 +1,36 @@
+import { DEFAULT_BACKGROUND_AFTER_SECONDS } from "@/Schemas/EnvSchema.ts";
+import { LoadJobService } from "@/Services/LoadJobService.ts";
+
 export const LIMITS_GUIDE = `# Limits guide
 
 ## Answers
 
 - An answer returns at most 1,024 rows and 50,000 characters. A cut is always reported with the number of rows and characters left out. Narrow the query to get the rest.
 - One query loads at most 50 assets. Filter fewer tickers when a query asks for more.
-- A load that runs longer than \`INVESTMENT_MCP_BACKGROUND_AFTER_SECONDS\` (10 seconds by default) keeps running in the background. The answer then gives the rows already stored, a warning that they may be incomplete, and the load id; run the query again to read the rows once the load has finished.
+
+## Loads
+
+- A query can start a load. When a load is still running, the answer gives the rows stored so far, the load id and a note that they may be incomplete.
+- A load that finishes within ${DEFAULT_BACKGROUND_AFTER_SECONDS} seconds answers at once. A longer load keeps running in the background (INVESTMENT_MCP_BACKGROUND_AFTER_SECONDS sets the time).
+- Run the same query again after ${LoadJobService.RETRY_AFTER_SECONDS} seconds, and repeat until the answer says no load is still running. Use only the answer that says so; answers received while a load ran may be incomplete.
+- A load that fails names the vendor and the cause, and the rows stored before stay in place.
+- The server does not retry a failed load in a loop: wait before you run the query again, and do not repeat it at once.
+- An empty answer for an asset that did not load says so. Read the cause in the note and in the loaded report; a vendor cause is outside the query, so wait before you load again.
 
 ## Cache
 
-- Loaded data is kept in a local DuckDB file, valid until the time that get_overview reports.
+- Loaded data is kept in a local DuckDB file, valid until the expires_at that asset_coverage shows.
 - A load runs the first time a query asks for an asset, or after its time is over.
 - The server keeps only its own cache file. Deleting it loses nothing: the next query loads the data again.
 
 ## Offline
 
 - Data already loaded works offline until its time is over.
-- A load that needs a vendor fails when the vendor does not answer. The answer names the vendor and the cause, and the previous rows stay.
-- A vendor that blocks or limits requests is reported with its status. The StatusInvest adapter retries a 403 twice, five seconds apart, then stops. Wait before you retry the load; the server does not retry in a loop. With the browser on (the default, auto), a challenge that does not pass in 30 seconds is reported as a 403 the same way.
+- A vendor that blocks or limits requests is reported with its status. The StatusInvest adapter retries a 403 twice, five seconds apart, then stops. Wait before you retry the load. With the browser on (the default, auto), a challenge that does not pass in 30 seconds is reported as a 403 the same way.
 
 ## See also
 
-- sources: which vendor serves what.
-- analysis: the filing items for each theme, the quality flags and the units.
-- fre: the item numbers of the reference form (FRE) and its sections.
+- sources: which vendor serves what, and the known gaps.
+- search: the full-text index, which a document load builds.
 - sql: the filter rule.
 `;

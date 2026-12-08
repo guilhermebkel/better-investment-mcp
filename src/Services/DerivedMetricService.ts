@@ -25,7 +25,7 @@ const FIVE_YEARS = 5;
 const PERCENT = 100;
 const FUNDAMENTAL_PREFIX = "fundamental.";
 export const DERIVED_FROM_CVM_UNIT = "derived_from_cvm";
-// Why: one sentence for the answer note and for get_query_docs, so the two cannot drift apart (ADR 0055, item 11).
+// Why: one sentence for the answer note and for the sources guide, so the two cannot drift apart (ADR 0055, item 11).
 export const PROVISIONAL_FALLBACK_NOTE = "These rows are provisional: when StatusInvest answers for the asset, its published values replace them.";
 
 export class DerivedMetricService {

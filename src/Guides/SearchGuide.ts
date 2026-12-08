@@ -57,5 +57,8 @@ SELECT seq, section, page, text FROM asset_filing_chunks WHERE asset_id = 'BR:st
 - A search that finds nothing says the filing was indexed, so an empty answer is not a missing filing.
 - Pages with no text are counted in the answer; scanned pages are not read.
 - A query on document_type 'fre' loads the FRE filings of the company first (their list comes from the disclosures load).
+- The full-text index is built by a document load. Until it is built, search_chunks is not available: run the query again once that load has finished.
+- The first search_chunks query after a document load may wait for the index. If the answer says the index is not built, run the query again once that load has finished.
+- If the answer says the search index was not rebuilt, the search results may be out of date; say so when you use them.
 - See also: sql, limits, fre.
 `;

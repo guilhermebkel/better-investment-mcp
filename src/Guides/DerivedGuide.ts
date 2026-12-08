@@ -1,21 +1,23 @@
 export const DERIVED_GUIDE = `# Derived guide
 
-A derived metric is a value that the server computes from the statement lines of a company (statement.*, the consolidated DFP and ITR filings loaded from CVM). Its metric is derived.<name>, in asset_metrics, and it is written in the same load as its statement lines, so it is read like any other metric.
+A derived metric is a value that the server computes from the statement lines of a company (statement.*, the consolidated DFP and ITR filings loaded from CVM). Its metric is derived.<name>, in asset_metrics, and it is written in the same load as its statement lines, so it is read like any other metric. The names, their units and their formulas are in topic metrics.
 
-For margins, returns, net debt over EBIT and five-year growth, use fundamental.* first: StatusInvest publishes them (topic fundamental in get_query_docs). They are in percent (4.16 is 4.16%), as_published. When StatusInvest does not answer for a stock, the same names are computed from the CVM statements with unit derived_from_cvm, on the same scale; the answer says so. The derived metrics below are only what StatusInvest does not publish.
+For margins, returns, net debt over EBIT and five-year growth, use fundamental.* first: StatusInvest publishes them, in percent. Use derived.* for net debt, cash and three-year growth.
 
-## Names
+## Growth
 
-- derived.divida_bruta: short-term plus long-term loans (brl), at a balance sheet date.
-- derived.caixa: cash and equivalents plus short-term investments when filed (brl).
-- derived.divida_liquida: derived.divida_bruta minus derived.caixa (brl). A negative value is net cash.
-- derived.receita_cagr3, derived.lucro_cagr3: yearly growth of revenue or consolidated net income over 3 years (ratio, a fraction: 0.10 is 10%), from years only. Growth over N years needs N+1 years of statements (3 years need 4), so the default period of three years writes none: ask for the earlier year with a filter on reference_time_start, which loads from there. Not written when either end is zero or negative.
+Growth over N years needs N+1 years of statements (3 years need 4), so the default period of three years writes none: ask for the earlier year with a filter on reference_time_start, which loads from there. The row that ends in 2025 starts in 2022 for N = 3:
+\`\`\`sql
+SELECT reference_time_end, value, unit FROM asset_metrics WHERE asset_id = 'BR:stock:PETR4' AND metric = 'derived.receita_cagr3' AND reference_time_start >= '2021-01-01' ORDER BY reference_time_end
+\`\`\`
 
-The removed names map to fundamental.*: derived.margem_bruta to fundamental.margembruta, derived.margem_operacional to fundamental.margemebit (EBIT margin), derived.margem_liquida to fundamental.margemliquida, derived.roe, derived.roa, derived.divida_liquida_ebit to fundamental.dividaliquida_ebit, derived.receita_cagr5 to fundamental.receitas_cagr5, derived.lucro_cagr5 to fundamental.lucros_cagr5. A query that still asks for one gets a hint with its fundamental name.
+A growth is a fraction (0.10 is 10%). It is not written when either end is zero or negative. A growth row ends at the later year and starts at the earlier one.
 
-Each row has the period it covers in reference_time_start and reference_time_end, the unit, and the version of the statement it comes from. A growth row ends at the later year and starts at the earlier one.
+## Rows
 
-Not derived: EBITDA and its margin, because the cash flow statement with depreciation is not loaded. Banks and insurers file other lines and get no derived rows: use fundamental.* for them.
+Each row has the period it covers in reference_time_start and reference_time_end, the unit, and the version of the statement it comes from.
+
+Not derived: EBITDA. Banks and insurers get no derived rows. Topic sources lists these gaps.
 
 ## Examples
 
@@ -41,4 +43,9 @@ The lines behind the derived metrics:
 - statement.dre_con.3_01 revenue, 3_11 net income (consolidated)
 - statement.bpa_con.1_01_01 cash, 1_01_02 short-term investments
 - statement.bpp_con.2_01_04 short-term loans, 2_02_01 long-term loans
+
+## See also
+
+- metrics: the names, units and formulas.
+- sources: the known gaps.
 `;

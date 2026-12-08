@@ -3,9 +3,7 @@ import { z } from "zod";
 import { GuideTexts } from "@/Guides/GuideTexts.ts";
 import type { OperationDependencies } from "@/Protocols/OperationProtocol.ts";
 import { GUIDE_TOPICS } from "@/Schemas/GetGuideSchema.ts";
-import { QUERY_DOCS_TOPICS } from "@/Schemas/GetQueryDocsSchema.ts";
 import { QUERY_SQL_MAX_CHARS } from "@/Schemas/QuerySqlSchema.ts";
-import { QueryDocsService } from "@/Services/QueryDocsService.ts";
 import { McpServerSurface } from "@/Surfaces/McpServerSurface.ts";
 import { OperationManifestSurface } from "@/Surfaces/OperationManifestSurface.ts";
 
@@ -16,24 +14,24 @@ const UNUSED_DEPENDENCIES: OperationDependencies = {
     openReader: () => Promise.reject(new Error("not used by the manifest test")),
   },
   overview: { cacheTtlSeconds: 60, readLoaded: () => Promise.resolve([]) },
-  queryDocs: { readColumns: () => Promise.resolve([]) },
+  guide: { readColumns: () => Promise.resolve([]) },
   notifyLoadFinish: { jobs: { subscribe: () => "unknown" }, callback: { post: () => Promise.resolve() } },
 };
 
 describe("OperationManifestSurface.listOperations()", () => {
-  it("lists the five tools: four read-only ones and notify_load_finish (ADR 0028)", () => {
+  it("lists the four tools: three read-only ones and notify_load_finish (ADR 0028)", () => {
     const toolNames = OperationManifestSurface.listOperations(UNUSED_DEPENDENCIES).map((operation) => {
       return OperationManifestSurface.formatToolName(operation.name);
     });
 
-    expect(toolNames).toStrictEqual(["get_query_docs", "get_overview", "get_guide", "query_sql", "notify_load_finish"]);
+    expect(toolNames).toStrictEqual(["get_overview", "get_guide", "query_sql", "notify_load_finish"]);
   });
 
   it("starts the description of every read-only tool with Read-only.", () => {
     const readOnly = OperationManifestSurface.listOperations(UNUSED_DEPENDENCIES)
       .filter((operation) => operation.annotations.readOnlyHint);
 
-    expect(readOnly.map((operation) => operation.description.startsWith("Read-only."))).toStrictEqual([true, true, true, true]);
+    expect(readOnly.map((operation) => operation.description.startsWith("Read-only."))).toStrictEqual([true, true, true]);
   });
 
   it("marks notify_load_finish as not read-only, and says what it sends", () => {
@@ -55,7 +53,6 @@ describe("OperationManifestSurface.formatToolName()", () => {
 
     expect(annotations).toStrictEqual({
       getGuide: { readOnlyHint: true, idempotentHint: true, openWorldHint: false, destructiveHint: false },
-      getQueryDocs: { readOnlyHint: true, idempotentHint: true, openWorldHint: false, destructiveHint: false },
       getOverview: { readOnlyHint: true, idempotentHint: true, openWorldHint: false, destructiveHint: false },
       querySql: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, destructiveHint: false },
       notifyLoadFinish: { readOnlyHint: false, idempotentHint: false, openWorldHint: true, destructiveHint: false },
@@ -80,11 +77,8 @@ describe("OperationManifestSurface.formatToolName()", () => {
 
   const readPromptAssets = (): PromptAsset[] => {
     const descriptions = LISTED_OPERATIONS.map((operation) => ({ name: `description of ${operation.name}`, text: operation.description }));
-    const guides = GUIDE_TOPICS.map((topic) => ({ name: `guide ${topic}`, text: GuideTexts.topicToText[topic] }));
-    const parts = QUERY_DOCS_TOPICS
-      .filter((topic) => topic !== "tables")
-      .map((topic) => ({ name: `query docs ${topic}`, text: QueryDocsService.buildTopic(topic, []) }));
-    return [{ name: "instructions", text: McpServerSurface.INSTRUCTIONS }, ...descriptions, ...guides, ...parts];
+    const guides = GUIDE_TOPICS.map((topic) => ({ name: `guide ${topic}`, text: GuideTexts.build(topic) }));
+    return [{ name: "instructions", text: McpServerSurface.INSTRUCTIONS }, ...descriptions, ...guides];
   };
 
   const readSentences = (text: string): string[] => {
