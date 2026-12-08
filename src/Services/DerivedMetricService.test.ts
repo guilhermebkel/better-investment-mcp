@@ -188,20 +188,40 @@ describe("DerivedMetricService.computeFundamentals()", () => {
     return rows.find((row) => row.metric === `fundamental.${name}`)?.value;
   };
 
+  const buildAllNamesLines = (): StatementLine[] => [
+    ...buildYearLines(YEAR_START, YEAR_END, REVENUE),
+    buildLine("gross_profit", YEAR_START, YEAR_END, 400),
+    buildLine("ebit", YEAR_START, YEAR_END, 200),
+    buildLine("net_income_controllers", YEAR_START, YEAR_END, 100),
+    buildLine("current_assets", YEAR_END, YEAR_END, 500),
+    buildLine("current_liabilities", YEAR_END, YEAR_END, 250),
+    buildLine("equity", YEAR_END, YEAR_END, 800),
+    buildLine("equity_non_controlling", YEAR_END, YEAR_END, 200),
+    buildLine("revenue", FIVE_YEAR_BASE_START, FIVE_YEAR_BASE_END, 250),
+    buildLine("net_income_controllers", FIVE_YEAR_BASE_START, FIVE_YEAR_BASE_END, 25),
+  ];
+
+  it("names the fundamentals it computes in the fallback list, and no other name", () => {
+    const names = [...new Set(DerivedMetricService.computeFundamentals(buildAllNamesLines())
+      .map((row) => row.metric.slice(FUNDAMENTAL_PREFIX.length)))]
+      .toSorted();
+
+    // Why: the list the query answer reads to name a fundamental the fallback does not compute; the sorted names are written out here, so a name added to one side only fails.
+    expect(names).toStrictEqual([
+      "dividaliquida_ebit", "dividaliquida_patrimonioliquido", "liquidezcorrente", "lucros_cagr5", "margembruta",
+      "margemebit", "margemliquida", "receitas_cagr5", "roe",
+    ]);
+    expect([...DerivedMetricService.FALLBACK_FUNDAMENTAL_NAMES].toSorted()).toStrictEqual(names);
+  });
+
+  it("answers the names of the fallback list, and no other, with isFallbackFundamentalName()", () => {
+    expect(DerivedMetricService.isFallbackFundamentalName("roe")).toBe(true);
+    expect(DerivedMetricService.isFallbackFundamentalName("lpa")).toBe(false);
+    expect(DerivedMetricService.isFallbackFundamentalName("margemebitda")).toBe(false);
+  });
+
   it("computes the StatusInvest margins, ROE, liquidity and debt ratios in its scale, and the five-year growth in percent", () => {
-    const lines = [
-      ...buildYearLines(YEAR_START, YEAR_END, REVENUE),
-      buildLine("gross_profit", YEAR_START, YEAR_END, 400),
-      buildLine("ebit", YEAR_START, YEAR_END, 200),
-      buildLine("net_income_controllers", YEAR_START, YEAR_END, 100),
-      buildLine("current_assets", YEAR_END, YEAR_END, 500),
-      buildLine("current_liabilities", YEAR_END, YEAR_END, 250),
-      buildLine("equity", YEAR_END, YEAR_END, 800),
-      buildLine("equity_non_controlling", YEAR_END, YEAR_END, 200),
-      buildLine("revenue", FIVE_YEAR_BASE_START, FIVE_YEAR_BASE_END, 250),
-      buildLine("net_income_controllers", FIVE_YEAR_BASE_START, FIVE_YEAR_BASE_END, 25),
-    ];
-    const rows = DerivedMetricService.computeFundamentals(lines);
+    const rows = DerivedMetricService.computeFundamentals(buildAllNamesLines());
 
     expect(readFundamental(rows, "margemliquida")).toBe(10);
     expect(readFundamental(rows, "margembruta")).toBe(40);

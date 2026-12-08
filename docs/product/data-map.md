@@ -79,7 +79,7 @@ Daily prices. Key `(asset_id, reference_time_start)`.
 
 ### `asset_dividends` and `asset_splits`
 
-`asset_dividends`: `ex_time` (key), `payment_time`, `kind` (key), `amount` (currency per share). `asset_splits`: `ex_time` (key), `ratio` (new shares per old share; 2 for a 2-for-1 split).
+`asset_dividends`: `ex_time` (key), `payment_time`, `kind` (key), `amount` (currency per share). `asset_splits`: `ex_time` (key), `ratio` (new shares per old share; 2 for a 2-for-1 split). Yahoo's `kind` is always `dividend`: the server does not mark an extraordinary payment or separate interest on equity (JCP) from dividends. The analysis guide says how to suspect one.
 
 ### `asset_metrics`
 
@@ -88,7 +88,7 @@ Every number observed over time, one row per metric and period. Key `(asset_id, 
 | Metric | Unit | Asset | Period | Source area |
 | --- | --- | --- | --- | --- |
 | `fundamental.<indicator>` | `as_published`: margins, returns and growth in percent (`margemliquida` 4.16 is 4.16%); `dividaliquida_ebit` a multiple | stock | year | StatusInvest |
-| `fundamental.<indicator>` (margemliquida, margembruta, margemebit, roe, liquidezcorrente, dividaliquida_ebit, dividaliquida_patrimonioliquido, receitas_cagr5, lucros_cagr5) | `derived_from_cvm`: the same scale as StatusInvest's unit, computed from the CVM statements when StatusInvest does not answer (ADR 0055) | stock | year | CVM statements, computed; the load's source is `cvm-derived` |
+| `fundamental.<indicator>` (margemliquida, margembruta, margemebit, roe, liquidezcorrente, dividaliquida_ebit, dividaliquida_patrimonioliquido, receitas_cagr5, lucros_cagr5) | `derived_from_cvm`: the same scale as StatusInvest's unit, computed from the CVM statements when StatusInvest does not answer (ADR 0055) | stock | year | CVM statements, computed; the load's source is `cvm-derived`. A StatusInvest failure of the same load is kept as the entry's `warning`, and the load stays `loaded` |
 | `statement.<statement>.<code>` (for example `statement.dre_con.3_01`) | `brl` | stock | quarter, year to date, or year | CVM ITR and DFP |
 | `fii.<column>` | `brl` | FII | month | CVM monthly FII files; StatusInvest |
 | `fund.quota` | `brl_per_quota` | fund | day | CVM daily files |
@@ -146,7 +146,7 @@ One row per sanction of a company and its branches, from CGU's CEIS (Cadastro Na
 
 ### `asset_filing_items`
 
-Rows of a disclosure document that have no single number (FRE, VLMO, CGVN). Key `(asset_id, filing_id, section)`; `row_json` holds the whole row. The sections are CVM's, for example `principal` and `posicao_acionaria`.
+Rows of a disclosure document that have no single number (FRE, VLMO, CGVN). Key `(asset_id, filing_id, section)`; `row_json` holds the whole row. The sections are CVM's, for example `principal` and `posicao_acionaria`. A FRE item with no chunk (CVM sends no PDF for some items) may have its data in these rows: the sections of the filing are listed by `section`, and the table has no item column.
 
 ### `asset_filing_chunks`
 

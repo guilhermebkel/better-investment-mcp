@@ -12,6 +12,7 @@ import { SqlGuardService } from "@/Services/SqlGuardService.ts";
 import { StoreService } from "@/Services/StoreService.ts";
 import { FakeProvider } from "@/Testing/FakeProvider.ts";
 import type { LoadedEntry } from "@/Protocols/LoaderProtocol.ts";
+import type { OperationResult } from "@/Protocols/OperationProtocol.ts";
 import { DERIVED_FROM_CVM_UNIT, PROVISIONAL_FALLBACK_NOTE } from "@/Services/DerivedMetricService.ts";
 const START_MS = Date.parse("2026-11-08T12:00:00Z");
 const STOCK = "stock";
@@ -505,6 +506,91 @@ describe("QuerySqlOperation.execute()", () => {
       store.close();
       rmSync(directory, { recursive: true, force: true });
       expect(answer.message).toContain("hold fund data only");
+    });
+  });
+
+  describe("for a FRE item of the catalog that this filing has no text for", () => {
+    it("says the item is valid, that the filing has no text for it, and names asset_filing_items for its sections", async () => {
+      const directory = mkdtempSync(TEMP_PREFIX);
+      vi.spyOn(process.stderr, "write").mockReturnValue(true);
+      const store = await StoreService.open(
+        { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_DIR: directory, INVESTMENT_MCP_CACHE_TTL_SECONDS: 60 },
+        () => START_MS,
+      );
+      await store.writer.run("INSERT INTO asset_filing_chunks (filing_id, asset_id, document_type, section, item, page, seq, text) VALUES ('fre:BR:stock:WEGE3:156519', 'BR:stock:WEGE3', 'fre', 'FatoresRisco 4.1', '4.1', 1, 1, 'Riscos.')");
+      const operation = new QuerySqlOperation({
+        loader: { ensure: () => Promise.resolve([]) },
+        guard: new SqlGuardService(store.writer),
+        openReader: () => store.openReader(),
+      });
+      const answer = await operation.execute({
+        sql: "SELECT text FROM asset_filing_chunks WHERE asset_id = 'BR:stock:WEGE3' AND filing_id = 'fre:BR:stock:WEGE3:156519' AND item = '6.1'",
+      });
+      store.close();
+      rmSync(directory, { recursive: true, force: true });
+      expect(answer.message).toContain("0 rows.");
+      expect(answer.message).toContain("The FRE item '6.1' is valid, but this filing has no text for it");
+      expect(answer.message).toContain("SELECT section, count(*) FROM asset_filing_items WHERE asset_id = 'BR:stock:WEGE3' AND filing_id = 'fre:BR:stock:WEGE3:156519' GROUP BY section");
+      expect(answer.message).not.toContain("is not a known item");
+    });
+  });
+
+  describe("for a fundamental that the CVM fallback does not compute (ADR 0055)", () => {
+    const FALLBACK_WARNING = "statusinvest failed (Error): StatusInvest answered 403";
+    const FALLBACK_LOAD: LoadedEntry = {
+      category: "fundamentals",
+      market: "BR",
+      ticker: "PETR4",
+      status: "loaded",
+      isFallback: false,
+      isDerivedFromCvm: true,
+      warning: FALLBACK_WARNING,
+      rowsWritten: 1,
+    };
+
+    const answerWithFallback = async (sql: string): Promise<OperationResult> => {
+      const directory = mkdtempSync(TEMP_PREFIX);
+      vi.spyOn(process.stderr, "write").mockReturnValue(true);
+      const store = await StoreService.open(
+        { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_DIR: directory, INVESTMENT_MCP_CACHE_TTL_SECONDS: 60 },
+        () => START_MS,
+      );
+      await store.writer.run("INSERT INTO asset_metrics (asset_id, metric, reference_time_start, reference_time_end, value, unit) VALUES ('BR:stock:PETR4', 'fundamental.roe', DATE '2024-01-01', DATE '2024-12-31', 27.2, 'derived_from_cvm')");
+      const operation = new QuerySqlOperation({
+        loader: { ensure: () => Promise.resolve([FALLBACK_LOAD]) },
+        guard: new SqlGuardService(store.writer),
+        openReader: () => store.openReader(),
+      });
+      const answer = await operation.execute({ sql });
+      store.close();
+      rmSync(directory, { recursive: true, force: true });
+      return answer;
+    };
+
+    it("names the fundamental the fallback does not compute, and says StatusInvest did not answer, though other rows came back", async () => {
+      const answer = await answerWithFallback("SELECT metric, value, unit FROM asset_metrics WHERE asset_id = 'BR:stock:PETR4' AND metric IN ('fundamental.lpa', 'fundamental.roe')");
+
+      expect(answer.message).toContain("1 rows.");
+      expect(answer.message).toContain(`StatusInvest did not answer for this asset: ${FALLBACK_WARNING}.`);
+      expect(answer.message).toContain(
+        "'fundamental.lpa' is not computed from the CVM statements, so its value does not come from the fallback: it comes only from StatusInvest, which did not answer for this asset.",
+      );
+    });
+
+    it("does not name a fundamental the fallback computes", async () => {
+      const answer = await answerWithFallback("SELECT metric, value, unit FROM asset_metrics WHERE asset_id = 'BR:stock:PETR4' AND metric = 'fundamental.roe'");
+
+      expect(answer.message).toContain("1 rows.");
+      expect(answer.message).toContain("Some fundamental.* rows were computed from the CVM statements");
+      expect(answer.message).not.toContain("is not computed from the CVM statements");
+    });
+
+    it("gives the StatusInvest failure as a warning on the loaded entry, which stays loaded", async () => {
+      const answer = await answerWithFallback("SELECT metric, value, unit FROM asset_metrics WHERE asset_id = 'BR:stock:PETR4' AND metric = 'fundamental.roe'");
+
+      expect(answer.structuredResult).toMatchObject({
+        loaded: [{ status: "loaded", isDerivedFromCvm: true, warning: FALLBACK_WARNING }],
+      });
     });
   });
 

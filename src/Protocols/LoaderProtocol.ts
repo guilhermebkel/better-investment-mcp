@@ -22,6 +22,7 @@ export type LoadedEntry = {
   rowsWritten: number;
   period?: Period;
   error?: string;
+  warning?: string;
   itemErrors?: string[];
   filingId?: string;
   pagesWithoutText?: number;

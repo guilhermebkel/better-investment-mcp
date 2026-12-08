@@ -21,6 +21,7 @@ export type CacheLoadResult = {
   isFallback: boolean;
   isDerivedFromCvm?: boolean;
   errorMessage?: string;
+  warning?: string;
   itemErrors?: string[];
   pagesWithoutText?: number;
   skippedAttachments?: number;

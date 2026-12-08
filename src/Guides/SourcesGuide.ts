@@ -38,6 +38,7 @@ Each gap says what to do about it.
 - EBITDA is not derived by the server: depreciation is in the cash flow statement, which the server does not load. StatusInvest publishes fundamental.margemebitda, fundamental.ev_ebitda and fundamental.dividaliquida_ebitda; read those first. Only when StatusInvest does not answer for the stock is EBITDA missing: then use EBIT (statement.dre_con.3_05), or fundamental.dividaliquida_ebit for net debt over EBIT, and say that EBITDA is missing.
 - Banks and insurers get no derived.* rows, because they file other account codes. Use fundamental.* and read the statement lines of their own codes.
 - A fundamental computed from the CVM statements covers only the names of topic metrics: no EBITDA, enterprise value, P/E, asset turnover or anything that needs a price. Read StatusInvest's value when it is there.
+- Dividends are not classed: asset_dividends.kind is always dividend, from Yahoo, so an extraordinary payment and interest on equity look like ordinary dividends. Compare a payment with the median of its year, and search the material facts before you use a payout.
 
 ## Analysis themes in the filings
 

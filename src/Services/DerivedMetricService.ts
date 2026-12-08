@@ -74,6 +74,17 @@ export class DerivedMetricService {
 
   // Why: the five-year growths of the fundamentals need six years of statements; a query for them with no row says so, and their names are known (ADR 0055).
   static readonly GROWTH_FUNDAMENTAL_NAMES: readonly GrowthFundamentalName[] = ["receitas_cagr5", "lucros_cagr5"];
+
+  // Why: the fundamental names computeFundamentals writes; a query for any other fundamental name is not answered from the CVM fallback, and the answer says so. A test checks this list against the rows computed.
+  static readonly FALLBACK_FUNDAMENTAL_NAMES: readonly FallbackFundamentalName[] = [
+    "margemliquida", "margembruta", "margemebit", "roe", "liquidezcorrente",
+    "dividaliquida_ebit", "dividaliquida_patrimonioliquido", "receitas_cagr5", "lucros_cagr5",
+  ];
+
+  static isFallbackFundamentalName(name: string): boolean {
+    return DerivedMetricService.FALLBACK_FUNDAMENTAL_NAMES.some((known) => known === name);
+  }
+
   static readonly FUNDAMENTAL_PREFIX = "fundamental.";
 
   static readonly GROWTH_RULES: readonly GrowthRule[] = [

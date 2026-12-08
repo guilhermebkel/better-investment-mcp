@@ -16,7 +16,7 @@ const EXAMPLE_PATTERN = /```sql\n([\s\S]*?)\n```/gu;
 // Why: a FRE filing_id is fre:<market>:<asset_type>:<code>:<ID_DOC>; an example that writes another value teaches a filing that does not exist.
 const FILING_ID_LITERAL = /filing_id\s*=\s*'([^']*)'/gu;
 const FILING_ID_FORM = /^fre:BR:stock:[A-Z0-9]+:\d+$/u;
-const EXAMPLE_TOPICS: GuideTopic[] = ["sql", "search", "fre", "derived"];
+const EXAMPLE_TOPICS: GuideTopic[] = ["sql", "search", "fre", "derived", "analysis"];
 // Why: the fixture holds no split, no analyst presentation, no ITR, no WEGE3 and no FRE filing with the real identifier form; an example that reads them is checked for acceptance and for running, and the real store answers it.
 const WITHOUT_FIXTURE_ROWS = ["asset_splits", "category_type = 'Apresentações", "document_type = 'itr'", "WEGE3"];
 
@@ -169,6 +169,22 @@ describe("GuideTexts.build()", () => {
   it.each(["fundamental.margemebitda", "fundamental.ev_ebitda", "fundamental.dividaliquida_ebitda"])("gives %s as the EBITDA name StatusInvest publishes, in sources and derived", (name) => {
     expect(readText("sources")).toContain(name);
     expect(readText("derived")).toContain(name);
+  });
+
+  it("tells the fre guide that an item with no text may have its data in asset_filing_items, with the query for its sections", () => {
+    expect(readText("fre")).toContain("## When an item has no text");
+    expect(readText("fre")).toContain("CVM sends no PDF for it. Its structured data may still be in asset_filing_items");
+    expect(readText("fre")).toContain("SELECT section, count(*) AS row_count FROM asset_filing_items WHERE asset_id = 'BR:stock:WEGE3'");
+  });
+
+  it("says in the analysis guide that the server does not mark an extraordinary dividend or JCP, and how to suspect one", () => {
+    expect(readText("analysis")).toContain("The server does not mark an extraordinary dividend, and it does not separate interest on equity (JCP) from dividends.");
+    expect(readText("analysis")).toContain("A payment many times the median is suspect.");
+    expect(readText("analysis")).toContain("Compute the payout twice: with every payment, and without the suspect ones.");
+  });
+
+  it("says in the sources guide that asset_dividends.kind is always dividend, so the two cases look ordinary", () => {
+    expect(readText("sources")).toContain("asset_dividends.kind is always dividend");
   });
 
   it("says EBITDA is missing only when StatusInvest does not answer", () => {

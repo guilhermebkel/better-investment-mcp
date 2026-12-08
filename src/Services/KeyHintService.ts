@@ -6,6 +6,7 @@ import type { RemovedDerivedMetric } from "@/Protocols/DerivedMetricProtocol.ts"
 import type { KeyColumn, KeyPair } from "@/Protocols/KeyHintProtocol.ts";
 import type { Constraint } from "@/Protocols/SqlGuardProtocol.ts";
 import { DerivedMetricService } from "@/Services/DerivedMetricService.ts";
+import { FreItemCatalogService } from "@/Services/FreItemCatalogService.ts";
 import { MetricCatalogService } from "@/Services/MetricCatalogService.ts";
 
 export class KeyHintService {
@@ -108,11 +109,34 @@ export class KeyHintService {
       (value) => MetricCatalogService.isFundamentalName(value) && !KeyHintService.isGrowthName(value),
     );
     const asset = KeyHintService.readAsset(filters);
+    const items = filters
+      .filter((constraint) => constraint.column === "item")
+      .flatMap((constraint) => constraint.values)
+      .filter((value) => FreItemCatalogService.isItem(value));
     return [
       ...(derived.length === 0 ? [] : [KeyHintService.describeEmpty(derived)]),
       ...(growth.length === 0 ? [] : [KeyHintService.describeGrowthEmpty(growth)]),
       ...(catalog.length === 0 ? [] : [KeyHintService.describeCatalogEmpty(catalog, asset)]),
+      ...(items.length === 0 ? [] : [KeyHintService.describeCatalogItemEmpty(items, filters)]),
     ];
+  }
+
+  private static describeCatalogItemEmpty(items: readonly string[], filters: readonly Constraint[]): string {
+    // Why: an item of the FRE catalog with no chunk is valid; CVM does not send the PDF of some items, so the answer names the table that may hold the item's data and the query that lists its sections.
+    const itemNames = [...new Set(items)].map((item) => `'${item}'`).join(", ");
+    const asset = KeyHintService.readFirstValue(filters, "asset_id", "<asset_id>");
+    const filing = KeyHintService.readFirstValue(filters, "filing_id", "<filing_id>");
+    return `The FRE item ${itemNames} is valid, but this filing has no text for it: CVM does not send the PDF of some items, so no chunk holds it. `
+      + "Its structured data may be in asset_filing_items. To list the sections of the filing, run "
+      + `SELECT section, count(*) FROM asset_filing_items WHERE asset_id = '${asset}' AND filing_id = '${filing}' GROUP BY section, `
+      + "then read the row_json of the section you need.";
+  }
+
+  private static readFirstValue(filters: readonly Constraint[], column: string, placeholder: string): string {
+    const values = filters
+      .filter((constraint) => constraint.column === column)
+      .flatMap((constraint) => constraint.values);
+    return values[0] ?? placeholder;
   }
 
   private static describeCatalogEmpty(names: readonly string[], asset: string): string {
@@ -154,6 +178,10 @@ export class KeyHintService {
 
   private static isCatalogFundamentalPair(pair: KeyPair): boolean {
     return pair.column === "metric" && MetricCatalogService.isFundamentalName(pair.value);
+  }
+
+  private static isCatalogItemPair(pair: KeyPair): boolean {
+    return pair.column === "item" && FreItemCatalogService.isItem(pair.value);
   }
 
   private static isGrowthName(metric: string): boolean {
@@ -238,6 +266,10 @@ export class KeyHintService {
     }
     // Why: a fundamental of the StatusInvest catalog is a name the server writes for some assets and periods, so an empty answer for it is explained by explainEmpty, not called unknown.
     if (KeyHintService.isCatalogFundamentalPair(pair)) {
+      return true;
+    }
+    // Why: an item of the FRE catalog is a valid number whatever the store holds; a filing may have no PDF text for it, so an empty answer is explained by explainEmpty, not called unknown.
+    if (KeyHintService.isCatalogItemPair(pair)) {
       return true;
     }
     if (pair.column === "asset_id") {

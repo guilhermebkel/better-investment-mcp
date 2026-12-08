@@ -27,9 +27,36 @@ The item titles follow the FRE form. Find an item by its number with \`item = '<
 - fx: brl_per_currency. Fund quota: brl_per_quota. Statements and FII reports: brl.
 - fundamental: as_published, the unit the source gave.
 
+## Dividends: a payment far above the others
+
+asset_dividends holds the payments the vendor reports, and its kind is always dividend. The server does not mark an extraordinary dividend, and it does not separate interest on equity (JCP) from dividends. So a payment far above the median of its year can be either one, and the answer says which one it is, or that it is not known.
+
+To suspect one:
+
+1. Read the payments of the year, one row each.
+2. Read their median and their total. A payment many times the median is suspect.
+3. Search the material facts for the two cases, with their variants.
+4. Read fundamental.lpa of the same year. The payout is the total of the payments per share divided by it. Compute the payout twice: with every payment, and without the suspect ones. Name the payments left out.
+
+Payments of one year, one row each (example):
+\`\`\`sql
+SELECT ex_time, amount, kind FROM asset_dividends WHERE asset_id = 'BR:stock:WEGE3' AND ex_time >= '2025-01-01' AND ex_time < '2026-01-01' ORDER BY ex_time
+\`\`\`
+
+The median and the total of the same year (example):
+\`\`\`sql
+SELECT count(*) AS payments, median(amount) AS median_amount, sum(amount) AS total_amount FROM asset_dividends WHERE asset_id = 'BR:stock:WEGE3' AND ex_time >= '2025-01-01' AND ex_time < '2026-01-01'
+\`\`\`
+
+The material facts that name the two cases (example):
+\`\`\`sql
+SELECT filing_id, seq, text, score FROM search_chunks('dividendos extraordinários extraordinário juros capital próprio', 'BR:stock:WEGE3', 'material_fact', NULL, 'text') ORDER BY score DESC LIMIT 5
+\`\`\`
+
 ## See also
 
 - sources: which provider serves what, and the sector series.
 - sql: the tables and the filter rule.
 - fre: the items of the reference form and their sections.
+- search: the search rules and the query with variants.
 `;
