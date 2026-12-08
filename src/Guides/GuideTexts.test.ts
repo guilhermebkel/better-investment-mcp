@@ -171,6 +171,12 @@ describe("GuideTexts.build()", () => {
     expect(readText("derived")).toContain(name);
   });
 
+  it("tells the fre guide that an item with no text may have its data in asset_filing_items, with the query for its sections", () => {
+    expect(readText("fre")).toContain("## When an item has no text");
+    expect(readText("fre")).toContain("CVM sends no PDF for it. Its structured data may still be in asset_filing_items");
+    expect(readText("fre")).toContain("SELECT section, count(*) AS row_count FROM asset_filing_items WHERE asset_id = 'BR:stock:WEGE3'");
+  });
+
   it("says EBITDA is missing only when StatusInvest does not answer", () => {
     expect(readText("sources")).toContain("Only when StatusInvest does not answer for the stock is EBITDA missing");
   });

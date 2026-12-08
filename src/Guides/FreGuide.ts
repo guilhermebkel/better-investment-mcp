@@ -54,6 +54,19 @@ SELECT section, min(seq) AS first_seq FROM asset_filing_chunks WHERE asset_id = 
 
 Wrong, do not write it: \`section = 'FatoresRisco 4.1'\` matches no chunk, because the label follows the number; and \`item LIKE '8.1%'\` also matches items 8.10 to 8.19. Use \`item = '8.1'\`.
 
+## When an item has no text
+
+An item of the list above can have no chunk, because CVM sends no PDF for it. Its structured data may still be in asset_filing_items:
+
+- List the sections of the filing. A section name does not give an item number, so read the rows of the sections to find the one you need.
+- Read \`row_json\` of those rows: it holds the whole row as JSON.
+- For narrative text, search the filing with search_chunks, inside query_sql.
+
+Sections of one filing, with the number of rows in each:
+\`\`\`sql
+SELECT section, count(*) AS row_count FROM asset_filing_items WHERE asset_id = 'BR:stock:WEGE3' AND filing_id = 'fre:BR:stock:WEGE3:156519' GROUP BY section ORDER BY section
+\`\`\`
+
 ## See also
 
 - search: the search rules and the query with variants.
