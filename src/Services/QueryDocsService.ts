@@ -71,7 +71,7 @@ export class QueryDocsService {
       "Tables of query_sql. A filter is a WHERE with = or IN and literal values.",
       ...described,
       ...undescribed,
-      `Internal, not for queries: ${QueryDocsTexts.INTERNAL_TABLES.join(", ")}. Search with search_chunks instead.`,
+      `Internal, not for queries: ${QueryDocsTexts.INTERNAL_TABLES.join(", ")}. Read its text with the search_chunks macro inside query_sql instead.`,
       `document_type values: ${KeyHintService.DOCUMENT_TYPES.join(", ")}.`,
       "FRE items: filter item with = and the number as CVM writes it, for example item = '4.1'. The items by section are in get_guide topic fre.",
     ].join("\n");

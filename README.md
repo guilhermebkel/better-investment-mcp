@@ -61,7 +61,7 @@ Every asset table needs a filter on `asset_id` (`market:asset_type:code`, for ex
 
 **Filings as text you can search**
 
-FII management reports, CVM periodic reports and reference forms are read into chunks with their section and page, so `search_chunks` finds the passage and where it is.
+FII management reports, CVM periodic reports and reference forms are read into chunks with their section and page, so a `search_chunks` query inside `query_sql` finds the passage and where it is.
 
 </td>
 </tr>

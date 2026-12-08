@@ -166,7 +166,7 @@ export class QueryDocsTexts {
     "- Only one SELECT runs. PRAGMA, COPY, ATTACH, INSTALL, LOAD and any change of data are refused: send one SELECT.",
     "- A syntax error: correct the SQL the message names; the answer does not run it.",
     "- A WITH name that is a table name is refused: rename the WITH name.",
-    "- search_chunks is not available yet: the full-text index is built by a document load. Run the query again once that load has finished.",
+    "- The search_chunks macro in query_sql is not available yet: the full-text index is built by a document load. Run the query again once that load has finished.",
     "- No rows with a note that some assets were not loaded: read the cause in the note and in loaded for each asset. A vendor cause is outside the query; wait before you load again.",
     "- No rows with a note about a derived metric: its statement lines are not loaded yet, or the company files other lines (a bank or an insurer). Read the statement lines (topic metrics) or fundamental.* instead.",
     "- 0 rows on a loaded asset: the filter, the key or the period matches nothing. Check the key with the hint, and the period with asset_coverage.",
@@ -192,7 +192,7 @@ export class QueryDocsTexts {
     "Known gaps, with what to do about each one.",
     "",
     "- A renamed or merged ticker has no link to its successor, and its history does not continue into the new ticker. Query the old ticker and the new one as two assets, and say in the answer that the series are separate.",
-    "- A paper FII (one that holds CRIs) has no table of CRIs or issuers. Search its management report for the portfolio text: search_chunks with document_type 'management_report' (topic search in get_guide).",
+    "- A paper FII (one that holds CRIs) has no table of CRIs or issuers. Search its management report for the portfolio text: a search_chunks query inside query_sql with document_type 'management_report' (topic search in get_guide).",
     "- EBITDA is not derived: depreciation is in the cash flow statement, which the server does not load. Use EBIT (statement.dre_con.3_05, or derived.divida_liquida_ebit for net debt over EBIT), and say that EBITDA is missing.",
     "- Banks and insurers get no derived.* rows, because they file other account codes. Use fundamental.* and read the statement lines of their own codes.",
   ].join("\n");

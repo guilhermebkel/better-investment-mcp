@@ -4,7 +4,7 @@ Filings and reports are read as chunks: text cut by section and page.
 
 ## Full-text search
 
-search_chunks finds chunks by the words of the query, ranked by score (BM25). Its five arguments are the query text, asset_id, document_type, section and mode. Section is NULL when no section is wanted. The only mode for now is 'text'. Its rows have \`item\` and \`seq\`; \`(filing_id, seq)\` names the chunk in asset_filing_chunks.
+search_chunks is a table macro inside query_sql, not a tool: \`FROM search_chunks(...)\` returns the chunks that match the words of the query, ranked by score (BM25). Its five arguments are the query text, asset_id, document_type, section and mode. Section is NULL when no section is wanted. The only mode for now is 'text'. Its rows have \`item\` and \`seq\`; \`(filing_id, seq)\` names the chunk in asset_filing_chunks.
 
 - Any word of the query matches, and a chunk with more of the words ranks higher. There is no phrase, boolean or synonym syntax, and the server adds no synonym: send the variants yourself.
 - Stemming is Portuguese but not complete: \`dividendo\` and \`dividendos\` do not share a stem.
