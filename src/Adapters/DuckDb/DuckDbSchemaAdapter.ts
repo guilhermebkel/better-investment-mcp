@@ -42,7 +42,7 @@ export class DuckDbSchemaAdapter {
       "  UNION ALL SELECT 'complaints', asset_id, min(reference_time_start), max(reference_time_start) FROM asset_complaints GROUP BY asset_id",
       "  UNION ALL SELECT 'news', asset_id, CAST(min(published_time) AS DATE), CAST(max(published_time) AS DATE) FROM asset_news GROUP BY asset_id",
       "  UNION ALL SELECT 'sanctions', asset_id, min(reference_time_start), max(reference_time_end) FROM asset_sanctions GROUP BY asset_id",
-      "  UNION ALL SELECT CASE split_part(metric, '.', 1) WHEN 'statement' THEN 'statements' WHEN 'fundamental' THEN 'fundamentals' WHEN 'fii' THEN 'fund_data' WHEN 'fund' THEN 'fund' WHEN 'macro' THEN 'macro' WHEN 'treasury' THEN 'treasury' WHEN 'fx' THEN 'fx' WHEN 'sector' THEN 'sector' WHEN 'index' THEN 'index_membership' WHEN 'banking' THEN 'banking' END, asset_id, min(reference_time_start), max(reference_time_end) FROM asset_metrics GROUP BY 1, 2",
+      "  UNION ALL SELECT CASE split_part(metric, '.', 1) WHEN 'statement' THEN 'statements' WHEN 'derived' THEN 'statements' WHEN 'fundamental' THEN 'fundamentals' WHEN 'fii' THEN 'fund_data' WHEN 'fund' THEN 'fund' WHEN 'macro' THEN 'macro' WHEN 'treasury' THEN 'treasury' WHEN 'fx' THEN 'fx' WHEN 'sector' THEN 'sector' WHEN 'index' THEN 'index_membership' WHEN 'banking' THEN 'banking' END, asset_id, min(reference_time_start), max(reference_time_end) FROM asset_metrics GROUP BY 1, 2",
       ")",
       "SELECT latest_run.asset_id, latest_run.category, period_span.first_date, period_span.last_date, latest_run.expires_at",
       "FROM latest_run LEFT JOIN period_span USING (category, asset_id) WHERE latest_run.run_rank = 1;",

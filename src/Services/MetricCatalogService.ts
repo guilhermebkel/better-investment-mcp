@@ -1,4 +1,5 @@
 import type { ClosedMetric, FiiColumn } from "@/Protocols/MetricCatalogProtocol.ts";
+import { DerivedMetricService } from "@/Services/DerivedMetricService.ts";
 
 const CLOSED_METRICS: readonly ClosedMetric[] = [
   "fund.quota", "fund.net_worth", "fund.total_value", "fund.subscriptions", "fund.redemptions", "fund.holders",
@@ -16,7 +17,11 @@ const FII_COLUMNS: readonly FiiColumn[] = [
 export class MetricCatalogService {
   static getKnownNames(): readonly string[] {
     // Why: the fundamental and statement names come from the source, so they are read from the stored data, not listed here (issue #76).
-    return [...CLOSED_METRICS, ...FII_COLUMNS.map((column) => `fii.${column}`)];
+    return [
+      ...CLOSED_METRICS,
+      ...FII_COLUMNS.map((column) => `fii.${column}`),
+      ...DerivedMetricService.NAMES.map((name) => `${DerivedMetricService.PREFIX}${name}`),
+    ];
   }
 
   static readonly CLOSED_METRICS: readonly ClosedMetric[] = CLOSED_METRICS;

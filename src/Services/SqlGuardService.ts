@@ -77,6 +77,7 @@ export class SqlGuardService implements SqlGuardPort {
   // Why: asset_metrics holds the numbers of several categories; the first word of the metric name says which category fills it.
   static readonly METRIC_GROUP_TO_CATEGORY: Readonly<Record<MetricGroup, CacheCategory>> = {
     statement: "statements",
+    derived: "statements",
     fundamental: "fundamentals",
     fii: "fund_data",
     fund: "fund",

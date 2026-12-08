@@ -634,6 +634,32 @@ describe("LoaderService.ensure()", () => {
       });
     });
 
+    describe("when the statement lines of a year are loaded", () => {
+      it("stores the derived rows of the asset in the same load (issue #76)", async () => {
+        const buildYearRow = (metric: string, value: number): ProviderRow => ({
+          metric,
+          value,
+          asset_id: PETR4_ASSET_ID,
+          reference_time_start: START_2024,
+          reference_time_end: "2024-12-31",
+          unit: "brl",
+          version: 1,
+        });
+        respond = () => Promise.resolve({
+          source: "primary",
+          tables: {
+            [CVM_STATEMENTS_TABLE]: [buildYearRow("statement.dre_con.3_01", 1000), buildYearRow("statement.dre_con.3_11", 100)],
+          },
+        });
+        await buildLoader().ensure([buildStatementRequirement(REQUEST_PERIOD)]);
+        const rows = await store.writer.readRows(
+          "SELECT metric, value FROM asset_metrics WHERE metric LIKE 'derived.%' ORDER BY metric",
+        );
+
+        expect(rows).toStrictEqual([{ metric: "derived.margem_liquida", value: 0.1 }]);
+      });
+    });
+
     describe("when the same period is asked again before it expires", () => {
       it("calls no provider and reports the period as fresh", async () => {
         const loader = buildLoader();

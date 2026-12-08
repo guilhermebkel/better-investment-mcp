@@ -117,6 +117,6 @@ export type CategoryReading = {
 
 export type CategoryReader = (readValues: (column: string) => string[] | undefined) => CategoryReading;
 
-export type MetricGroup = "statement" | "fundamental" | "fii" | "fund" | "macro" | "treasury" | "fx" | "sector" | "index" | "banking";
+export type MetricGroup = "statement" | "derived" | "fundamental" | "fii" | "fund" | "macro" | "treasury" | "fx" | "sector" | "index" | "banking";
 
 export type SearchMode = "text";

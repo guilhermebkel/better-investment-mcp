@@ -22,6 +22,7 @@ import type { ProviderPort, ProviderRequest, ProviderRow, ProviderResult, Resolv
 import { PeriodRowsSchema } from "@/Schemas/CacheSchema.ts";
 import { ProviderResultSchema } from "@/Schemas/ProviderSchema.ts";
 import { ChunkService } from "@/Services/ChunkService.ts";
+import { DerivedMetricService } from "@/Services/DerivedMetricService.ts";
 import { CvmFailureError } from "@/Errors/CvmFailureError.ts";
 import { FileVersionService } from "@/Services/FileVersionService.ts";
 import { DocumentTextService } from "@/Services/DocumentTextService.ts";
@@ -46,6 +47,8 @@ export class LoaderService implements LoaderPort {
   static readonly MAX_FAILED_ATTEMPTS = 3;
   static readonly FAILURE_WINDOW_MS = FAILURE_WINDOW_MINUTES * MS_PER_MINUTE;
   static readonly INSERT_BATCH_ROWS = 500;
+  // Why: the categories whose rows the derived metrics are computed from; a load of one of them rewrites the derived rows of its asset.
+  static readonly DERIVED_SOURCE_CATEGORIES: ReadonlySet<CacheCategory> = new Set<CacheCategory>(["statements"]);
   static readonly WRITABLE_TABLES: ReadonlySet<string> = new Set(Object.keys(SqlGuardService.TABLE_TO_FILTERS));
 
   private readonly store: StoreService;
@@ -526,6 +529,10 @@ export class LoaderService implements LoaderPort {
         if (replaced.outsidePeriod > 0 && window !== undefined) {
           itemErrors.push(`${table}: ${replaced.outsidePeriod} row(s) outside the requested period ${window.from} to ${window.to} were not stored`);
         }
+      }
+      if (LoaderService.DERIVED_SOURCE_CATEGORIES.has(requirement.category)) {
+        // Why: the derived rows are computed from the statement rows of the asset, so they are rewritten in the same transaction as the statements they come from.
+        await DerivedMetricService.write(writer, LoaderService.buildAssetId(requirement));
       }
       await FileVersionService.record(writer, result.files ?? [], this.clock().toISOString());
       await writer.run("COMMIT");

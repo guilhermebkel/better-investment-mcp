@@ -40,6 +40,9 @@ const ACCEPTED: [string, string, Requirement[]][] = [
   ["a metric of a statement loads the statements category", "SELECT value FROM asset_metrics WHERE asset_id = 'BR:stock:PETR4' AND metric = 'statement.dre_con.3_01'", [
     { table: "asset_metrics", category: "statements", ...PETR4, period: {} },
   ]],
+  ["a derived metric loads the statements category it is computed from", "SELECT value FROM asset_metrics WHERE asset_id = 'BR:stock:PETR4' AND metric = 'derived.margem_liquida'", [
+    { table: "asset_metrics", category: "statements", ...PETR4, period: {} },
+  ]],
   ["metrics of two groups load two categories", "SELECT value FROM asset_metrics WHERE asset_id = 'BR:stock:PETR4' AND metric IN ('fundamental.roe', 'statement.dre_con.3_01')", [
     { table: "asset_metrics", category: "fundamentals", ...PETR4, period: {} },
     { table: "asset_metrics", category: "statements", ...PETR4, period: {} },
