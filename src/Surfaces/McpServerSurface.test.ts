@@ -65,9 +65,9 @@ describe("McpServerSurface.build()", () => {
       expect(client.getInstructions()).toContain("The server only reads, except notify_load_finish");
     });
 
-    it("says to call get_guide first, then query_sql", () => {
-      expect(client.getInstructions()).toContain("Call get_guide first");
-      expect(client.getInstructions()).toContain("before you write the query for query_sql.");
+    it("says to call get_guide first with the overview topic, then the tables, metrics and sql topics, then query_sql", () => {
+      expect(client.getInstructions()).toContain("Call get_guide first with topic overview, then with topics tables, metrics and sql");
+      expect(client.getInstructions()).toContain("and only then write the query for query_sql.");
     });
 
     it("says to run the same query again while a load is still running", () => {
