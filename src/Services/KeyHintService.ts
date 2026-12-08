@@ -1,0 +1,139 @@
+import type { CvmFilingKind } from "@/Protocols/CvmProtocol.ts";
+import type { DatabasePort } from "@/Protocols/DatabaseProtocol.ts";
+import type { DisclosureDocumentType } from "@/Protocols/DocumentTypeProtocol.ts";
+import type { GuideTopic } from "@/Protocols/GetGuideProtocol.ts";
+import type { KeyColumn, KeyPair } from "@/Protocols/KeyHintProtocol.ts";
+import type { Constraint } from "@/Protocols/SqlGuardProtocol.ts";
+import { MetricCatalogService } from "@/Services/MetricCatalogService.ts";
+
+const DOCUMENT_TYPES: readonly (CvmFilingKind | DisclosureDocumentType)[] = [
+  "itr", "dfp", "fre", "sustainability", "material_fact", "management_report", "other", "vlmo", "cgvn",
+];
+
+export class KeyHintService {
+  static readonly MAX_SUGGESTIONS = 5;
+  // Why: a hint is built for each unknown key, and each one reads the stored names; a query with many unknown keys gets the first five.
+  static readonly MAX_HINTS = 5;
+  static readonly MAX_VALUE_CHARS = 100;
+
+  static readonly COLUMN_TO_FORM: Readonly<Record<KeyColumn, string>> = {
+    metric: "A metric is group.name, for example fundamental.roe, statement.dre_con.3_01, fii.net_worth or macro.value.",
+    document_type: "A document_type is the kind of filing, for example fre, itr, dfp or material_fact.",
+    item: "An item is CVM's item number as CVM writes it, for example 4.1 or 8.20.",
+    section: "A section is the tag and the label of a chunk: <tag> <label>, for example FatoresRisco 4.1 - Descrição dos fatores de risco.",
+    filing_id: "A filing_id is fre:BR:stock:<code>:<ID_DOC> for a reference form, or a filing_id listed in asset_filings.",
+    asset_id: "An asset_id is market:asset_type:code, for example BR:stock:PETR4.",
+  };
+
+  static readonly COLUMN_TO_GUIDE: Readonly<Record<KeyColumn, GuideTopic>> = {
+    metric: "sql",
+    document_type: "sql",
+    asset_id: "sql",
+    item: "fre",
+    section: "fre",
+    filing_id: "fre",
+  };
+
+  // Why: a key in this list is known whatever the store holds, because a load may not have written it yet.
+  static readonly COLUMN_TO_STATIC_KEYS: Readonly<Partial<Record<KeyColumn, readonly string[]>>> = {
+    metric: MetricCatalogService.getKnownNames(),
+    document_type: DOCUMENT_TYPES,
+  };
+
+  // Why: a key is first looked up with one filter that stops at the first row; the list of stored names is read only for a key that is not found.
+  static readonly COLUMN_TO_LOOKUP_SQL: Readonly<Record<KeyColumn, string>> = {
+    metric: "SELECT 1 AS found FROM asset_metrics WHERE metric = ? LIMIT 1",
+    document_type: "SELECT 1 AS found FROM asset_filings WHERE document_type = ? LIMIT 1",
+    item: "SELECT 1 AS found FROM asset_filing_chunks WHERE item = ? LIMIT 1",
+    section: "SELECT 1 AS found FROM asset_filing_chunks WHERE section = ? LIMIT 1",
+    filing_id: "SELECT 1 AS found FROM asset_filings WHERE filing_id = ? LIMIT 1",
+    asset_id: "SELECT 1 AS found FROM (SELECT asset_id FROM asset UNION ALL SELECT asset_id FROM asset_metrics) WHERE asset_id = ? LIMIT 1",
+  };
+
+  static readonly COLUMN_TO_STORED_SQL: Readonly<Record<KeyColumn, string>> = {
+    metric: "SELECT DISTINCT metric AS key FROM asset_metrics",
+    document_type: "SELECT DISTINCT document_type AS key FROM asset_filings",
+    item: "SELECT DISTINCT item AS key FROM asset_filing_chunks WHERE item IS NOT NULL",
+    section: "SELECT DISTINCT section AS key FROM asset_filing_chunks WHERE section IS NOT NULL",
+    filing_id: "SELECT DISTINCT filing_id AS key FROM asset_filings",
+    asset_id: "SELECT asset_id AS key FROM asset UNION SELECT DISTINCT asset_id AS key FROM asset_metrics",
+  };
+
+  private readonly reader: DatabasePort;
+
+  constructor(reader: DatabasePort) {
+    this.reader = reader;
+  }
+
+  async explain(filters: readonly Constraint[]): Promise<string[]> {
+    const pairs = KeyHintService.readPairs(filters);
+    const verdicts = await Promise.all(pairs.map(async (pair) => ({ pair, isKnown: await this.isKnown(pair) })));
+    const unknown = verdicts
+      .filter((verdict) => !verdict.isKnown)
+      .map((verdict) => verdict.pair)
+      .slice(0, KeyHintService.MAX_HINTS);
+    return Promise.all(unknown.map(async (pair) => this.describe(pair)));
+  }
+
+  static getClosestKeys(value: string, keys: readonly string[]): string[] {
+    const candidates = [...new Set(keys)].filter((key) => key !== value);
+    return candidates
+      .map((key) => ({ key, distance: KeyHintService.getEditDistance(value, key) }))
+      .toSorted((left, right) => left.distance - right.distance || left.key.localeCompare(right.key))
+      .slice(0, KeyHintService.MAX_SUGGESTIONS)
+      .map((candidate) => candidate.key);
+  }
+
+  static getEditDistance(source: string, target: string): number {
+    const sourceChars = source.split("");
+    const targetChars = target.split("");
+    let previous: number[] = Array.from({ length: targetChars.length + 1 }, (_entry, index) => index);
+    for (const [sourceIndex, sourceChar] of sourceChars.entries()) {
+      const current: number[] = [sourceIndex + 1];
+      targetChars.forEach((targetChar, targetIndex) => {
+        const substitutionCost = sourceChar === targetChar ? 0 : 1;
+        const deletion = (previous[targetIndex + 1] ?? 0) + 1;
+        const insertion = (current[targetIndex] ?? 0) + 1;
+        const substitution = (previous[targetIndex] ?? 0) + substitutionCost;
+        const cheapest = Math.min(deletion, insertion, substitution);
+        current.push(cheapest);
+      });
+      previous = current;
+    }
+    return previous[targetChars.length] ?? 0;
+  }
+
+  private static readPairs(filters: readonly Constraint[]): KeyPair[] {
+    const pairs = filters.flatMap(({ column, values }) => {
+      return KeyHintService.isKeyColumn(column) ? values.map((value): KeyPair => ({ column, value })) : [];
+    });
+    const keyToPair = new Map(pairs.map((pair) => [`${pair.column} ${pair.value}`, pair]));
+    return [...keyToPair.values()];
+  }
+
+  private static isKeyColumn(name: string): name is KeyColumn {
+    return Object.hasOwn(KeyHintService.COLUMN_TO_FORM, name);
+  }
+
+  private async isKnown(pair: KeyPair): Promise<boolean> {
+    const staticKeys = KeyHintService.COLUMN_TO_STATIC_KEYS[pair.column] ?? [];
+    if (staticKeys.some((key) => key === pair.value)) {
+      return true;
+    }
+    const rows = await this.reader.readRows(KeyHintService.COLUMN_TO_LOOKUP_SQL[pair.column], [pair.value]);
+    return rows.length > 0;
+  }
+
+  private async describe(pair: KeyPair): Promise<string> {
+    const storedRows = await this.reader.readRows(KeyHintService.COLUMN_TO_STORED_SQL[pair.column]);
+    const storedKeys = storedRows.map((row) => String(row.key));
+    const staticKeys = KeyHintService.COLUMN_TO_STATIC_KEYS[pair.column] ?? [];
+    const knownKeys = [...staticKeys, ...storedKeys];
+    const closest = KeyHintService.getClosestKeys(pair.value, knownKeys);
+    const shown = pair.value.slice(0, KeyHintService.MAX_VALUE_CHARS);
+    const suggestion = closest.length === 0 ? "" : ` The closest names are ${closest.join(", ")}.`;
+    const guide = KeyHintService.COLUMN_TO_GUIDE[pair.column];
+    return `${pair.column} '${shown}' is not a known ${pair.column}.${suggestion} ${KeyHintService.COLUMN_TO_FORM[pair.column]} `
+      + `For the list, read the guide topic "${guide}" with get_guide.`;
+  }
+}

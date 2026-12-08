@@ -1,5 +1,3 @@
-export type SourceGroup = "fii" | "fundamental" | "statement";
-
 export type ClosedMetric
   = "fund.quota" | "fund.net_worth" | "fund.total_value" | "fund.subscriptions" | "fund.redemptions" | "fund.holders"
     | "macro.value"

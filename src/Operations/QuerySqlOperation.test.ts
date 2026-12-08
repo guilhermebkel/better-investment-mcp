@@ -398,26 +398,49 @@ describe("QuerySqlOperation.execute()", () => {
     });
   });
 
-  describe("for a metric name the catalog does not know", () => {
-    it("names the unknown metric and the metrics of its group", async () => {
+  describe("for a metric name that is not a known key", () => {
+    it("names the unknown metric, the stored names close to it and the form to write", async () => {
       const directory = mkdtempSync(TEMP_PREFIX);
       vi.spyOn(process.stderr, "write").mockReturnValue(true);
       const store = await StoreService.open(
         { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_DIR: directory, INVESTMENT_MCP_CACHE_TTL_SECONDS: 60 },
         () => START_MS,
       );
+      await store.writer.run("INSERT INTO asset_metrics (asset_id, metric, reference_time_start, reference_time_end, value, unit) VALUES ('BR:stock:PETR4', 'fundamental.margemliquida', DATE '2024-01-01', DATE '2024-12-31', 0.1, 'as_published')");
       const operation = new QuerySqlOperation({
         loader: { ensure: () => Promise.resolve([]) },
         guard: new SqlGuardService(store.writer),
         openReader: () => store.openReader(),
       });
-      const answer = await operation.execute({ sql: "SELECT value FROM asset_metrics WHERE asset_id = 'BR:fii:KNRI11' AND metric = 'fii.dividend_yield'" });
-      const known = await operation.execute({ sql: "SELECT value FROM asset_metrics WHERE asset_id = 'BR:fii:KNRI11' AND metric = 'fii.net_worth'" });
+      const answer = await operation.execute({ sql: "SELECT value FROM asset_metrics WHERE asset_id = 'BR:stock:PETR4' AND metric = 'fundamental.margem_liquida'" });
       store.close();
       rmSync(directory, { recursive: true, force: true });
-      expect(answer.message).toContain("Metric fii.dividend_yield is not known");
-      expect(answer.message).toContain("fii.net_worth");
-      expect(known.message).not.toContain("is not known");
+      expect(answer.message).toContain("0 rows.");
+      expect(answer.message).toContain("metric 'fundamental.margem_liquida' is not a known metric. The closest names are fundamental.margemliquida, ");
+      expect(answer.message).toContain("A metric is group.name");
+      expect(answer.message).toContain("read the guide topic \"sql\" with get_guide");
+    });
+
+    it("gives no hint for a name that the store holds", async () => {
+      const directory = mkdtempSync(TEMP_PREFIX);
+      vi.spyOn(process.stderr, "write").mockReturnValue(true);
+      const store = await StoreService.open(
+        { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_DIR: directory, INVESTMENT_MCP_CACHE_TTL_SECONDS: 60 },
+        () => START_MS,
+      );
+      await store.writer.run("INSERT INTO asset_metrics (asset_id, metric, reference_time_start, reference_time_end, value, unit) VALUES ('BR:stock:PETR4', 'fundamental.margemliquida', DATE '2024-01-01', DATE '2024-12-31', 0.1, 'as_published')");
+      const operation = new QuerySqlOperation({
+        loader: { ensure: () => Promise.resolve([]) },
+        guard: new SqlGuardService(store.writer),
+        openReader: () => store.openReader(),
+      });
+      const known = await operation.execute({ sql: "SELECT value FROM asset_metrics WHERE asset_id = 'BR:stock:PETR4' AND metric = 'fundamental.margemliquida'" });
+      const fii = await operation.execute({ sql: "SELECT value FROM asset_metrics WHERE asset_id = 'BR:fii:KNRI11' AND metric = 'fii.net_worth'" });
+      store.close();
+      rmSync(directory, { recursive: true, force: true });
+      expect(known.message).toContain("1 rows.");
+      expect(known.message).not.toContain("is not a known");
+      expect(fii.message).not.toContain("is not a known metric");
     });
   });
 
@@ -440,8 +463,9 @@ describe("QuerySqlOperation.execute()", () => {
       () => START_MS,
     );
     const requirement = { table: "asset_quotes" as const, category: "quotes" as const, market: BR_MARKET, ticker: PETR4_TICKER, assetType: STOCK };
+    const acceptedWithRequirement = { isAccepted: true as const, requirements: [requirement], filters: [] };
     const operation = new QuerySqlOperation({
-      guard: { checkSql: () => Promise.resolve({ isAccepted: true as const, requirements: [requirement] }) },
+      guard: { checkSql: () => Promise.resolve(acceptedWithRequirement) },
       loader: { ensure: () => new Promise<LoadedEntry[]>(() => undefined) },
       openReader: () => store.openReader(),
       backgroundAfterMs: 5,
@@ -468,8 +492,9 @@ describe("QuerySqlOperation.execute()", () => {
       () => START_MS,
     );
     const requirement = { table: "asset_quotes" as const, category: "quotes" as const, market: BR_MARKET, ticker: PETR4_TICKER, assetType: STOCK };
+    const acceptedWithRequirement = { isAccepted: true as const, requirements: [requirement], filters: [] };
     const operation = new QuerySqlOperation({
-      guard: { checkSql: () => Promise.resolve({ isAccepted: true as const, requirements: [requirement] }) },
+      guard: { checkSql: () => Promise.resolve(acceptedWithRequirement) },
       loader: { ensure: () => Promise.resolve([]) },
       openReader: () => store.openReader(),
     });

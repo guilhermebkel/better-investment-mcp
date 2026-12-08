@@ -75,7 +75,7 @@ Quarterly reports (ITR) filed since November 2025:
 SELECT published_at, reference_time_start, subject FROM asset_filings WHERE asset_id = 'BR:stock:PETR4' AND document_type = 'itr' AND published_at >= TIMESTAMPTZ '2025-11-01 00:00:00-03' ORDER BY published_at DESC
 \`\`\`
 
-A wrong metric name returns no rows, not an error; check the names in the data map.
+A wrong key returns no rows, not an error: the answer names it and the closest known names.
 
 ## Notes
 

@@ -14,6 +14,7 @@ import type {
   MacroReading,
   RefScope,
   Requirement,
+  RefCheck,
   SelectCheck,
   SqlGuardPort,
   TableFilters,
@@ -173,7 +174,9 @@ export class SqlGuardService implements SqlGuardPort {
       const message = `One query can load at most ${SqlGuardService.MAX_ASSETS} assets; this one asks for ${requirements.length}. Filter fewer tickers.`;
       return SqlGuardService.buildRefusal(message);
     }
-    return { isAccepted: true, requirements };
+    // Why: the literal values the query compares each column with, so an answer can say which key matched nothing (issue #76).
+    const filters = checks.flatMap((check) => check.filters);
+    return { isAccepted: true, requirements, filters };
   }
 
   static isDataTable(name: string): name is DataTable {
@@ -214,7 +217,7 @@ export class SqlGuardService implements SqlGuardPort {
 
   private static checkSelect(select: unknown, cteNames: readonly string[]): SelectCheck {
     if (Reflect.get(select as object, "type") === "SET_OPERATION_NODE") {
-      return { problems: [], requirements: [] };
+      return { problems: [], requirements: [], filters: [] };
     }
     const from = SqlGuardService.readFrom(select);
     const whereClause: unknown = Reflect.get(select as object, "where_clause");
@@ -235,6 +238,7 @@ export class SqlGuardService implements SqlGuardPort {
     return {
       problems: [...from.problems, ...checks.flatMap((check) => check.problems)],
       requirements: checks.flatMap((check) => check.requirements),
+      filters: constraints,
     };
   }
 
@@ -318,7 +322,7 @@ export class SqlGuardService implements SqlGuardPort {
     return isNull ? null : literal.text;
   }
 
-  private static checkRef(ref: TableRef, scope: RefScope): SelectCheck {
+  private static checkRef(ref: TableRef, scope: RefScope): RefCheck {
     const table = ref.table as DataTable;
     const alias = ref.name.toLowerCase();
     const filters = SqlGuardService.TABLE_TO_FILTERS[table];

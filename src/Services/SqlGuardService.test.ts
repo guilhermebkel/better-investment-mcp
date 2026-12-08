@@ -97,7 +97,19 @@ describe("SqlGuardService.checkSql()", () => {
     it.each(ACCEPTED)("accepts %s with its requirements", async (_name, sql, requirements) => {
       const verdict = await guard.checkSql(sql);
 
-      expect(verdict).toStrictEqual({ isAccepted: true, requirements });
+      expect(verdict).toMatchObject({ isAccepted: true, requirements });
+    });
+
+    it("returns the literal values that the query compares each column with", async () => {
+      const verdict = await guard.checkSql("SELECT value FROM asset_metrics WHERE asset_id = 'BR:stock:PETR4' AND metric IN ('fundamental.roe', 'fii.net_worth')");
+
+      expect(verdict).toMatchObject({
+        isAccepted: true,
+        filters: [
+          { column: "asset_id", values: ["BR:stock:PETR4"] },
+          { column: "metric", values: ["fundamental.roe", "fii.net_worth"] },
+        ],
+      });
     });
   });
 

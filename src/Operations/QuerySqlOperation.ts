@@ -5,7 +5,7 @@ import { QuerySqlInputSchema } from "@/Schemas/QuerySqlSchema.ts";
 import type { OutputLimitResult } from "@/Protocols/OutputLimitProtocol.ts";
 import type { LoadJob, LoadJobRegistry } from "@/Protocols/LoadJobProtocol.ts";
 import { LoadJobService } from "@/Services/LoadJobService.ts";
-import { MetricCatalogService } from "@/Services/MetricCatalogService.ts";
+import { KeyHintService } from "@/Services/KeyHintService.ts";
 import { OutputLimitService } from "@/Services/OutputLimitService.ts";
 
 const VENDOR_KEYS: ReadonlySet<"source" | "isFallback"> = new Set(["source", "isFallback"]);
@@ -70,21 +70,24 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
     const loaded = isSettled ? job.entries ?? [] : [];
     const reader = await this.dependencies.openReader();
     let rows: Record<string, unknown>[];
+    let keyHints: string[];
     try {
       rows = await reader.readRows(input.sql);
+      keyHints = await new KeyHintService(reader).explain(verdict.filters);
     } catch (error) {
       return { isError: true, message: `The query failed: ${QuerySqlOperation.describeError(error)}` };
     } finally {
       reader.close();
     }
-    return QuerySqlOperation.answer(input.sql, rows, loaded, isSettled ? undefined : job);
+    return QuerySqlOperation.answer(input.sql, rows, loaded, isSettled ? undefined : job, keyHints);
   }
 
   private static answer(
     sql: string,
     rows: Record<string, unknown>[],
     loaded: LoadedEntry[],
-    pending?: LoadJob,
+    pending: LoadJob | undefined,
+    keyHints: string[],
   ): OperationResult {
     const plainRows = rows.map(convertRow);
     // Why: the rows are in the text, which every client shows; the structured content carries only the counts and the report, so the rows are not sent twice.
@@ -107,7 +110,7 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
       QuerySqlOperation.describeScans(loaded),
       QuerySqlOperation.describeIndexFailures(loaded),
       QuerySqlOperation.describeFundTables(sql, rows.length),
-      QuerySqlOperation.describeUnknownMetrics(sql),
+      keyHints.map((hint) => ` ${hint}`).join(""),
       QuerySqlOperation.describeCut(limited),
     ].join("");
     return { isError: false, message: `${message}\n${limited.text}`, structuredResult };
@@ -183,18 +186,6 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
 
   private static isUsable(status: LoadedEntry["status"]): boolean {
     return USABLE_STATUSES.has(status);
-  }
-
-  private static describeUnknownMetrics(sql: string): string {
-    // Why: a metric name that is not in the catalog returns no rows; the answer names it and the metrics of its group, so a gap is not read as missing data.
-    const named = [
-      ...[...sql.matchAll(/metric\s*=\s*'([^']+)'/giu)].map((match) => match[1] ?? ""),
-      ...[...sql.matchAll(/metric\s+IN\s*\(([^)]*)\)/giu)].flatMap((match) => [...(match[1] ?? "").matchAll(/'([^']+)'/gu)].map((item) => item[1] ?? "")),
-    ];
-    return [...new Set(named)]
-      .filter((metric) => !MetricCatalogService.isKnown(metric))
-      .map((metric) => ` Metric ${metric} is not known; ${MetricCatalogService.describeGroup(metric)}.`)
-      .join("");
   }
 
   private static describeFundTables(sql: string, rowCount: number): string {

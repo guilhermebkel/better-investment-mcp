@@ -4,7 +4,7 @@ import { OperationManifestSurface } from "@/Surfaces/OperationManifestSurface.ts
 
 const UNUSED_DEPENDENCIES: OperationDependencies = {
   querySql: {
-    guard: { checkSql: () => Promise.resolve({ isAccepted: true, requirements: [] }) },
+    guard: { checkSql: () => Promise.resolve({ isAccepted: true, requirements: [], filters: [] }) },
     loader: { ensure: () => Promise.resolve([]) },
     openReader: () => Promise.reject(new Error("not used by the manifest test")),
   },

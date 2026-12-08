@@ -33,6 +33,7 @@ export type Requirement = {
 export type GuardAccepted = {
   isAccepted: true;
   requirements: Requirement[];
+  filters: Constraint[];
 };
 
 export type GuardRefused = {
@@ -60,10 +61,12 @@ export type TableRef = {
   name: string;
 };
 
-export type SelectCheck = {
+export type RefCheck = {
   problems: string[];
   requirements: Requirement[];
 };
+
+export type SelectCheck = RefCheck & { filters: Constraint[] };
 
 export type FromReading = {
   refs: TableRef[];
