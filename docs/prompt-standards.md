@@ -18,7 +18,7 @@ A prompt asset is read alone, at a different moment, often by a model that has n
 - **A guide topic does not point to another topic or to an ADR.** It may list related topics by name under "See also".
 - **The instructions name operations, never their parameters.** The parameters and their values are in the schema descriptions.
 
-**(test)** A guide topic is at most 4,000 characters (`GuideTexts.MAX_CHARS`), and every SQL example in a guide is accepted by the SQL guard and runs on the store. The parts of `get_query_docs` are at most 4,000 characters each (`QueryDocsService.MAX_CHARS`), except the `tables` part, which is at most 6,000 (`QueryDocsService.TABLES_MAX_CHARS`, ADR 0053): it lists every column of the store, and the ceiling is a named constant that a test locks.
+**(test)** A guide topic is at most 10,000 characters (`GuideTexts.MAX_CHARS`, the one ceiling of every guide and every part of `get_query_docs`), and every SQL example in a guide is accepted by the SQL guard and runs on the store. The `tables` part lists every column of the store and is checked against the same ceiling.
 
 **(test)** A test checks that every operation named in an asset exists, that a description names no guide topic or file, and that a guide topic names no ADR.
 

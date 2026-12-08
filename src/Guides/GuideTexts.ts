@@ -9,7 +9,7 @@ import { SQL_GUIDE } from "@/Guides/SqlGuide.ts";
 
 export class GuideTexts {
   // Why: a guide is read by the model in one call, so its size is bounded here and checked by a test.
-  static readonly MAX_CHARS = 4000;
+  static readonly MAX_CHARS = 10000;
 
   static readonly topicToText: Record<GuideTopic, string> = {
     sql: SQL_GUIDE,

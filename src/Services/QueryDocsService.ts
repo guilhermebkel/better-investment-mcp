@@ -18,11 +18,6 @@ const TOPIC_TO_SUMMARY: Readonly<Record<QueryDocsTopic, string>> = {
 };
 
 export class QueryDocsService {
-  // Why: a topic is read by the model in one call, so its size is bounded here and checked by a test (as for the guides).
-  static readonly MAX_CHARS = 4000;
-  // Why: the tables part lists every table of the store with its columns (about 150 columns), which does not fit the guide size; it is the one part with its own bound (ADR 0053).
-  static readonly TABLES_MAX_CHARS = 6000;
-
   // Why: the schema of the store is read from the store itself, so a table or a column is never listed from a copy that can drift.
   static readonly COLUMNS_SQL = "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'main' ORDER BY table_name, ordinal_position";
 

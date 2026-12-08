@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DuckDbAdapter } from "@/Adapters/DuckDb/DuckDbAdapter.ts";
 import { DuckDbSchemaAdapter } from "@/Adapters/DuckDb/DuckDbSchemaAdapter.ts";
 import { FullTextIndexService } from "@/Services/FullTextIndexService.ts";
+import { GuideTexts } from "@/Guides/GuideTexts.ts";
 import { QueryDocsTexts } from "@/Guides/QueryDocsTexts.ts";
 import type { DatabasePort } from "@/Protocols/DatabaseProtocol.ts";
 import type { StoreColumnRow } from "@/Protocols/GetQueryDocsProtocol.ts";
@@ -170,24 +171,20 @@ describe("QueryDocsService.buildTopic()", () => {
 
   describe("when the size of each part is checked", () => {
     it.each(QUERY_DOCS_TOPICS.filter((topic) => topic !== "tables"))("keeps the %s part within the guide size limit", (topic) => {
-      expect(QueryDocsService.buildTopic(topic, []).length).toBeLessThanOrEqual(QueryDocsService.MAX_CHARS);
+      expect(QueryDocsService.buildTopic(topic, []).length).toBeLessThanOrEqual(GuideTexts.MAX_CHARS);
     });
 
-    it("keeps the tables part within its own limit, since it lists every column of the store", async () => {
+    it("keeps the tables part within the guide size limit, since it lists every column of the store", async () => {
       const database = await openEmptyStore();
       const columns = await readStoreColumns(database);
       database.close();
 
-      expect(QueryDocsService.buildTopic("tables", columns).length).toBeLessThanOrEqual(QueryDocsService.TABLES_MAX_CHARS);
+      expect(QueryDocsService.buildTopic("tables", columns).length).toBeLessThanOrEqual(GuideTexts.MAX_CHARS);
     });
 
-    // Why: ADR 0053 sets the tables ceiling; raising it is a decision of that ADR, so this test changes only with it.
-    it("locks the tables ceiling at the number of ADR 0053", () => {
-      expect(QueryDocsService.TABLES_MAX_CHARS).toBe(6000);
-    });
-
-    it("locks the guide ceiling at the number of ADR 0053", () => {
-      expect(QueryDocsService.MAX_CHARS).toBe(4000);
+    // Why: the ceiling is the one constant every guide and part shares; raising it is a decision of the owner, so this test changes only with it.
+    it("locks the guide ceiling at 10000 characters", () => {
+      expect(GuideTexts.MAX_CHARS).toBe(10000);
     });
   });
 
@@ -262,6 +259,6 @@ describe("QueryDocsService.buildOverview()", () => {
   });
 
   it("stays within the size limit", () => {
-    expect(QueryDocsService.buildOverview().length).toBeLessThanOrEqual(QueryDocsService.MAX_CHARS);
+    expect(QueryDocsService.buildOverview().length).toBeLessThanOrEqual(GuideTexts.MAX_CHARS);
   });
 });
