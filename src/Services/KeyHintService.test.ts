@@ -117,6 +117,28 @@ describe("KeyHintService.explain()", () => {
   });
 });
 
+describe("KeyHintService.explainEmpty()", () => {
+  it("explains a derived metric that the answer left empty, with the guide topic derived", () => {
+    const hints = KeyHintService.explainEmpty([{ column: "metric", values: ["derived.margem_liquida"] }]);
+
+    expect(hints).toHaveLength(1);
+    expect(hints[0]).toContain("'derived.margem_liquida' gave no row for this asset and period.");
+    expect(hints[0]).toContain("read the guide topic \"derived\" with get_guide");
+  });
+
+  it("gives no hint for a metric that is not derived", () => {
+    expect(KeyHintService.explainEmpty([{ column: "metric", values: ["statement.dre_con.3_01"] }])).toStrictEqual([]);
+  });
+
+  it("gives no hint for a derived name that does not exist, which explain names with the closest ones", () => {
+    expect(KeyHintService.explainEmpty([{ column: "metric", values: ["derived.margem_xpto"] }])).toStrictEqual([]);
+  });
+
+  it("gives no hint for a filter on another column", () => {
+    expect(KeyHintService.explainEmpty([{ column: "asset_id", values: ["derived.roe"] }])).toStrictEqual([]);
+  });
+});
+
 describe("KeyHintService.getClosestKeys()", () => {
   it("orders the names by edit distance, then by name, and leaves out the value itself", () => {
     expect(KeyHintService.getClosestKeys("abc", ["abd", "xyz", "abc", "ab", "zzz"])).toStrictEqual(["ab", "abd", "xyz", "zzz"]);

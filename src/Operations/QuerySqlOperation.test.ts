@@ -421,6 +421,26 @@ describe("QuerySqlOperation.execute()", () => {
       expect(answer.message).toContain("read the guide topic \"sql\" with get_guide");
     });
 
+    it("explains an empty derived metric from its statement lines (issue #76)", async () => {
+      const directory = mkdtempSync(TEMP_PREFIX);
+      vi.spyOn(process.stderr, "write").mockReturnValue(true);
+      const store = await StoreService.open(
+        { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_DIR: directory, INVESTMENT_MCP_CACHE_TTL_SECONDS: 60 },
+        () => START_MS,
+      );
+      const operation = new QuerySqlOperation({
+        loader: { ensure: () => Promise.resolve([]) },
+        guard: new SqlGuardService(store.writer),
+        openReader: () => store.openReader(),
+      });
+      const answer = await operation.execute({ sql: "SELECT value FROM asset_metrics WHERE asset_id = 'BR:stock:PETR4' AND metric = 'derived.margem_liquida'" });
+      store.close();
+      rmSync(directory, { recursive: true, force: true });
+      expect(answer.message).toContain("0 rows.");
+      expect(answer.message).toContain("'derived.margem_liquida' gave no row for this asset and period.");
+      expect(answer.message).toContain("read the guide topic \"derived\" with get_guide");
+    });
+
     it("gives no hint for a name that the store holds", async () => {
       const directory = mkdtempSync(TEMP_PREFIX);
       vi.spyOn(process.stderr, "write").mockReturnValue(true);

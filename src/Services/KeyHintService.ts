@@ -4,6 +4,7 @@ import type { DisclosureDocumentType } from "@/Protocols/DocumentTypeProtocol.ts
 import type { GuideTopic } from "@/Protocols/GetGuideProtocol.ts";
 import type { KeyColumn, KeyPair } from "@/Protocols/KeyHintProtocol.ts";
 import type { Constraint } from "@/Protocols/SqlGuardProtocol.ts";
+import { DerivedMetricService } from "@/Services/DerivedMetricService.ts";
 import { MetricCatalogService } from "@/Services/MetricCatalogService.ts";
 
 const DOCUMENT_TYPES: readonly (CvmFilingKind | DisclosureDocumentType)[] = [
@@ -75,6 +76,23 @@ export class KeyHintService {
     return Promise.all(unknown.map(async (pair) => this.describe(pair)));
   }
 
+  static explainEmpty(filters: readonly Constraint[]): string[] {
+    // Why: a derived metric has no row when the statement lines it is computed from are not loaded, or the company files other lines (a bank or an insurer); the answer then says so, from the name alone.
+    const names = filters
+      .filter((constraint) => constraint.column === "metric")
+      .flatMap((constraint) => constraint.values)
+      .filter((value) => KeyHintService.isDerivedName(value));
+    if (names.length === 0) {
+      return [];
+    }
+    const shown = [...new Set(names)].slice(0, KeyHintService.MAX_HINTS).map((name) => `'${name}'`).join(", ");
+    return [
+      `${shown} gave no row for this asset and period. A derived metric is computed from the statement lines of the company; `
+      + "it is empty when those lines are not loaded, or when the company files other lines (a bank or an insurer; use fundamental.* for them). "
+      + "For the names and the lines to read instead, read the guide topic \"derived\" with get_guide.",
+    ];
+  }
+
   static getClosestKeys(value: string, keys: readonly string[]): string[] {
     const candidates = [...new Set(keys)].filter((key) => key !== value);
     return candidates
@@ -109,6 +127,10 @@ export class KeyHintService {
     });
     const keyToPair = new Map(pairs.map((pair) => [`${pair.column} ${pair.value}`, pair]));
     return [...keyToPair.values()];
+  }
+
+  private static isDerivedName(metric: string): boolean {
+    return DerivedMetricService.NAMES.some((name) => metric === `${DerivedMetricService.PREFIX}${name}`);
   }
 
   private static isKeyColumn(name: string): name is KeyColumn {

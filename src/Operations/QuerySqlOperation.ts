@@ -74,6 +74,9 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
     try {
       rows = await reader.readRows(input.sql);
       keyHints = await new KeyHintService(reader).explain(verdict.filters);
+      if (rows.length === 0) {
+        keyHints = [...keyHints, ...KeyHintService.explainEmpty(verdict.filters)];
+      }
     } catch (error) {
       return { isError: true, message: `The query failed: ${QuerySqlOperation.describeError(error)}` };
     } finally {
