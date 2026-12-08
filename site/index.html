@@ -597,8 +597,8 @@ footer { padding-block: 48px 56px; color: var(--text-3); font-size: var(--fs-sm)
 <!-- ================= SOURCES INDEX ================= -->
 <section class="sec" id="sources">
   <div class="container">
-    <h2 data-reveal>Six kinds of data, <span>one way to read them.</span></h2>
-    <p class="lede" data-reveal>Open data first. Each load records which vendor produced it, so a number can be traced back.</p>
+    <h2 data-reveal>Fifteen kinds of data, <span>one way to read them.</span></h2>
+    <p class="lede" data-reveal>Public sources first. Each load records which vendor produced it, so a number can be traced back.</p>
 
     <div class="index" data-reveal>
       <div class="irow">
@@ -636,6 +636,60 @@ footer { padding-block: 48px 56px; color: var(--text-3); font-size: var(--fs-sm)
         <div><h3>Tesouro Direto</h3><span class="irow__src">Tesouro Transparente</span></div>
         <p>Buy and sell rates and unit prices per bond, daily history from 2004.</p>
         <span class="chip">treasury.*</span>
+      </div>
+      <div class="irow">
+        <span class="irow__n">07</span>
+        <div><h3>Fundamentals</h3><span class="irow__src">StatusInvest, CVM statements as fallback</span></div>
+        <p>Yearly indicators as published, like P/E, ROE and margins. Debt, cash and three-year growth are computed. Without StatusInvest, the CVM statements fill what they can.</p>
+        <span class="chip">fundamental.* &middot; derived.*</span>
+      </div>
+      <div class="irow">
+        <span class="irow__n">08</span>
+        <div><h3>Reference forms and governance tables</h3><span class="irow__src">CVM FRE, VLMO and CGVN</span></div>
+        <p>Rows with no single number, kept with their section and date. The whole row stays in <code>row_json</code>.</p>
+        <span class="chip">asset_filing_items</span>
+      </div>
+      <div class="irow">
+        <span class="irow__n">09</span>
+        <div><h3>Sanctioning proceedings</h3><span class="irow__src">CVM processo sancionador</span></div>
+        <p>Cases per defendant, with phase and status. A defendant is linked to a stock only by its name or its previous legal name.</p>
+        <span class="chip">asset_proceedings</span>
+      </div>
+      <div class="irow">
+        <span class="irow__n">10</span>
+        <div><h3>Government sanctions</h3><span class="irow__src">CGU, CEIS and CNEP</span></div>
+        <p>Companies barred or punished, with legal basis and dates. Branches count, matched by the 8-digit CNPJ root.</p>
+        <span class="chip">asset_sanctions</span>
+      </div>
+      <div class="irow">
+        <span class="irow__n">11</span>
+        <div><h3>Consumer complaints</h3><span class="irow__src">Consumidor.gov.br</span></div>
+        <p>Monthly counts, answers and scores per trade name. A term can match more than one company.</p>
+        <span class="chip">asset_complaints</span>
+      </div>
+      <div class="irow">
+        <span class="irow__n">12</span>
+        <div><h3>News</h3><span class="irow__src">GDELT DOC 2.0, last 3 months</span></div>
+        <p>Articles that name a term, with the domain and the time seen. A term can match other companies.</p>
+        <span class="chip">asset_news</span>
+      </div>
+      <div class="irow">
+        <span class="irow__n">13</span>
+        <div><h3>Companies per sector</h3><span class="irow__src">IBGE SIDRA, table 6449</span></div>
+        <p>Number of companies per CNAE 2.0 class, per year. You choose the class; the server does not link a stock to one.</p>
+        <span class="chip">sector.companies</span>
+      </div>
+      <div class="irow">
+        <span class="irow__n">14</span>
+        <div><h3>Index membership</h3><span class="irow__src">B3 ISE, ICO2, IDIVERSA, IGPTW</span></div>
+        <p>Weight of a stock in each index, in percent, for the current portfolio only.</p>
+        <span class="chip">index.*</span>
+      </div>
+      <div class="irow">
+        <span class="irow__n">15</span>
+        <div><h3>Bank size</h3><span class="irow__src">BCB IF.data, quarterly</span></div>
+        <p>Total assets and credit portfolio of a listed bank's group, in reais and as a share of the file.</p>
+        <span class="chip">banking.*</span>
       </div>
     </div>
   </div>
