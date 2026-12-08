@@ -2,7 +2,7 @@
 
 Date: 2026-12-08.
 
-Status: accepted; implemented with this decision (issue #76). It amends ADR 0003, which kept the tool list at three, and it gives the hints of ADR 0050 a tool to name.
+Status: superseded by ADR 0056. It was implemented with issue #76 and then folded into `get_guide`: the tool is removed, its content is in the topics of `get_guide`, and its size ceilings (4,000 and 6,000 characters) are replaced by one of 10,000. The server has four tools, three of them read-only, and the reading order of the server instructions stays.
 
 ## Context
 
