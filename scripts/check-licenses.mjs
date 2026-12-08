@@ -5,7 +5,7 @@ import { findLicenseProblems, listBundledPackages } from "./license-rules.mjs";
 const KILOBYTE = 1024;
 const MAX_OUTPUT_KILOBYTES = 65_536;
 // Why: the same packages tsup.config.ts keeps external; they are installed with the package, so their licenses count too.
-const EXTERNAL_PACKAGES = ["@duckdb/node-api"];
+const EXTERNAL_PACKAGES = ["@duckdb/node-api", "patchright"];
 
 const result = await build({
   entryPoints: ["src/main.ts"],

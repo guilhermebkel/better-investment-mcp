@@ -2,6 +2,8 @@
 
 Date: 2026-11-09. Status: accepted. It records evidence for issue #27; it changes no product behavior beyond the error text.
 
+Amended in part on 2026-12-07: for StatusInvest only, the owner's personal local use allows the browser adapter described in ADR 0032 ("Amendment of 2026-12-07"). Decision 1 below stands for CVM and every other source.
+
 Issue #27 says that some `Link_Download` URLs of the IPE file answered HTTP 200 with an HTML page of about 4 KB, and asks for a diagnosis. This ADR records a reproduction of the eight cases the issue lists.
 
 ## Method
@@ -43,3 +45,10 @@ A second attempt for protocol 1390774 received 12,355,642 bytes, against 12,345,
 ## Open risk
 
 A download that is cut off can still start with `%PDF`, so `CvmDocumentAdapter` would accept a truncated PDF. The HTTP adapter checks the declared `Content-Length`, but these answers have none. A check of the PDF end-of-file marker, or a check that the byte count matches a declared length, would close this gap. It is not implemented here: the issue scopes the work to diagnosis, and the cause of the truncation is not known. A follow-up issue should decide it.
+
+## Amendment of 2026-12-07
+
+- Decision 1 is amended in part, for StatusInvest only: on the owner's own machine, `BrowserHttpAdapter` (opt-in, behind `HttpPort`) may pass the Cloudflare 403 that blocks StatusInvest. See ADR 0032, "Amendment of 2026-12-07".
+- For CVM, RAD and every other source, the no-bypass rule of Decision 1 is unchanged.
+- The published package keeps its default behavior for CVM and RAD. For StatusInvest, the default changed on 2026-12-08 to `auto` (ADR 0048, ADR 0032): the browser starts after a 403 when a browser is installed.
+

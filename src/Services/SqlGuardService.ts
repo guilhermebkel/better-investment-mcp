@@ -63,6 +63,7 @@ export class SqlGuardService implements SqlGuardPort {
     asset_proceedings: "proceedings",
     asset_complaints: "complaints",
     asset_news: "news",
+    asset_sanctions: "sanctions",
     asset_filing_chunks: "documents",
   };
 
@@ -93,6 +94,7 @@ export class SqlGuardService implements SqlGuardPort {
     asset_proceedings: SqlGuardService.ASSET_FILTERS,
     asset_complaints: SqlGuardService.ASSET_FILTERS,
     asset_news: SqlGuardService.ASSET_FILTERS,
+    asset_sanctions: SqlGuardService.ASSET_FILTERS,
     asset_quotes: SqlGuardService.ASSET_FILTERS,
     asset_dividends: SqlGuardService.ASSET_FILTERS,
     asset_splits: SqlGuardService.ASSET_FILTERS,

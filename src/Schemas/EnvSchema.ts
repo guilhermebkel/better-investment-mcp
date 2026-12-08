@@ -2,6 +2,9 @@ import { z } from "zod";
 import type { Env } from "@/Protocols/EnvProtocol.ts";
 
 const DEFAULT_CACHE_TTL_SECONDS = 86_400;
+export const DEFAULT_BROWSER_CHANNEL = "chrome";
+// Why: the owner's decision (ADR 0048): plain HTTP first, the browser only after a 403 from a source that has one.
+export const DEFAULT_BROWSER_MODE: "off" | "on" | "auto" = "auto";
 
 const OptionalTextSchema = z.string().optional().transform((text) => (text === undefined || text === "" ? undefined : text));
 
@@ -42,6 +45,22 @@ const parsePositiveInteger = (name: string, defaultValue: number) => z
     return parsed;
   });
 
+const BrowserModeSchema = OptionalTextSchema.pipe(
+  z.enum(["off", "on", "auto"], { error: "INVESTMENT_MCP_BROWSER must be off, on or auto." }).optional(),
+).transform((mode) => mode ?? DEFAULT_BROWSER_MODE);
+
+const BrowserChannelSchema = OptionalTextSchema.transform((channel) => channel ?? DEFAULT_BROWSER_CHANNEL);
+
+// Why: a headless browser is easier to block, so the default is a visible window, as the patchright README recommends.
+const BrowserHeadlessSchema = OptionalTextSchema.pipe(
+  z.enum(["true", "false"], { error: "INVESTMENT_MCP_BROWSER_HEADLESS must be true or false." }).optional(),
+).transform((text) => text === "true");
+
+// Why: the arguments are a comma-separated list, so one value can carry several flags; empty items are dropped.
+const BrowserArgsSchema = OptionalTextSchema.transform((text) => (text === undefined
+  ? []
+  : text.split(",").map((argument) => argument.trim()).filter((argument) => argument !== "")));
+
 export const RawEnvSchema: z.ZodType<Env> = z.object({
   INVESTMENT_MCP_LOG_LEVEL: LogLevelSchema,
   INVESTMENT_MCP_CACHE_DIR: OptionalTextSchema,
@@ -63,6 +82,7 @@ export const RawEnvSchema: z.ZodType<Env> = z.object({
   INVESTMENT_MCP_COMPLAINTS_PROVIDER: OptionalTextSchema,
   INVESTMENT_MCP_BANKING_PROVIDER: OptionalTextSchema,
   INVESTMENT_MCP_NEWS_PROVIDER: OptionalTextSchema,
+  INVESTMENT_MCP_SANCTIONS_PROVIDER: OptionalTextSchema,
   INVESTMENT_MCP_INDEX_MEMBERSHIP_PROVIDER: OptionalTextSchema,
   INVESTMENT_MCP_EXPECTATIONS_PROVIDER: OptionalTextSchema,
   INVESTMENT_MCP_IDENTIFIERS_PROVIDER: OptionalTextSchema,
@@ -74,4 +94,10 @@ export const RawEnvSchema: z.ZodType<Env> = z.object({
   INVESTMENT_MCP_HTTP_HOST: OptionalTextSchema.transform((host) => host ?? DEFAULT_HTTP_HOST),
   INVESTMENT_MCP_HTTP_PORT: parsePositiveInteger("INVESTMENT_MCP_HTTP_PORT", DEFAULT_HTTP_PORT),
   INVESTMENT_MCP_HTTP_TOKEN: HttpTokenSchema,
+  INVESTMENT_MCP_BROWSER: BrowserModeSchema,
+  INVESTMENT_MCP_BROWSER_CHANNEL: BrowserChannelSchema,
+  INVESTMENT_MCP_BROWSER_HEADLESS: BrowserHeadlessSchema,
+  INVESTMENT_MCP_BROWSER_PROFILE_DIR: OptionalTextSchema,
+  INVESTMENT_MCP_BROWSER_EXECUTABLE_PATH: OptionalTextSchema,
+  INVESTMENT_MCP_BROWSER_ARGS: BrowserArgsSchema,
 });

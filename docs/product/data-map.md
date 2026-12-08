@@ -2,7 +2,7 @@
 
 The tables the server keeps in DuckDB, their columns, their units, the filter each one needs, and the provider that fills it. The shape and its rules are in `data-model.md` and `docs/data-modelling-standards.md`. This file is the reference for a column, a unit or a metric.
 
-The store is at schema version 9 (`DuckDbSchemaAdapter.VERSION`). A table of an older version is replaced when the file is opened, and the cache is rebuilt by the next query.
+The store is at schema version 14 (`DuckDbSchemaAdapter.VERSION`). A table of an older version is replaced when the file is opened, and the cache is rebuilt by the next query.
 
 ## Filter per table
 
@@ -18,6 +18,7 @@ The store is at schema version 9 (`DuckDbSchemaAdapter.VERSION`). A table of an 
 | `asset_holdings` | `asset_id` | `reference_time_start` |
 | `asset_filings` | `asset_id` | `reference_time_start` |
 | `asset_proceedings` | `asset_id` | `opened_time` |
+| `asset_sanctions` | `asset_id` | `reference_time_start` |
 | `asset_complaints` | `asset_id` and `trade_name` | `reference_time_start` |
 | `asset_news` | `asset_id` and `url` | `published_time` |
 | `asset_filing_items` | `asset_id` | none |
@@ -135,6 +136,10 @@ One row per article, from GDELT DOC 2.0. The asset is `BR:news:<TERM>`, with the
 
 One row per case and defendant, from CVM's sanctioning proceedings. Key `(asset_id, case_number, defendant_name)`. Columns: `case_number` (CVM's NUP), `defendant_name` (as CVM wrote it), `subject`, `summary`, `opened_time` (DATE, the period column), `current_phase`, `current_subphase`, `last_movement_time`, `defendant_status` (the defendant's latest status in the case) and `defendant_status_time`. A defendant is linked to a stock only when its normalized name equals the stock's registry name or its previous legal name (ADR 0029). The file has no CNPJ.
 
+### `asset_sanctions`
+
+One row per sanction of a company and its branches, from CGU's CEIS (Cadastro Nacional de Empresas Inidôneas e Suspensas) and CNEP (Cadastro Nacional de Empresas Punidas) files. Key `(asset_id, source_list, sanction_code)`; `source_list` is `CEIS` or `CNEP`. A stock is linked by the 8-digit root of the CNPJ, so a branch's sanctions are included (ADR 0032, D6). Columns: `defendant_cnpj` (14 digits), `defendant_name`, `category`, `sanctioning_body`, `scope`, `legal_basis`, `process_number`, `reference_time_start` and `reference_time_end` (DATE, the period of the sanction; the end may be empty), `published_time` (DATE) and `file_date` (DATE, the date of the file the row came from). The file is found by date, up to 10 days back (ADR 0049).
+
 ### `asset_filing_items`
 
 Rows of a disclosure document that have no single number (FRE, VLMO, CGVN). Key `(asset_id, filing_id, section)`; `row_json` holds the whole row. The sections are CVM's, for example `principal` and `posicao_acionaria`.
@@ -168,6 +173,7 @@ A category is the contract a provider fills. A category fills the tables listed 
 | `fund_data` | `asset_metrics` (`fii.*`) | CVM; StatusInvest |
 | `fund` | `asset_metrics` (`fund.*`), `asset_attribute`, `asset_holdings` | CVM |
 | `proceedings` | `asset_proceedings` | CVM |
+| `sanctions` | `asset_sanctions` | CGU (ADR 0049) |
 | `complaints` | `asset_complaints` | Consumidor.gov.br (ADR 0033) |
 | `banking` | `asset_metrics` (`banking.*`) | BCB IF.data (ADR 0034) |
 | `news` | `asset_news` | GDELT DOC 2.0 (ADR 0041) |

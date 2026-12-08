@@ -2,7 +2,7 @@
 
 Date: 2026-11-15.
 
-Status: stopped. No adapter is written. The source is `excluded` in `scripts/source-coverage.json` with this reason (issue #59, phase 4).
+Status: stopped, partly superseded by ADR 0049 (2026-12-08). The download files are now read by an adapter; the terms page is still not read, and its captcha is still not bypassed.
 
 ## What was checked on 2026-11-15
 

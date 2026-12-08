@@ -45,7 +45,7 @@ One interface per data category, one adapter per vendor (`docs/adr/0005-one-prov
 - `DividendProvider`: dividends. `INVESTMENT_MCP_DIVIDENDS_PROVIDER`. Yahoo Finance and the yfinance library.
 - `FundamentalsProvider`: yearly fundamentals. `INVESTMENT_MCP_FUNDAMENTALS_PROVIDER`. StatusInvest.
 - `StatementProvider`: financial statements (ITR, DFP). `INVESTMENT_MCP_STATEMENTS_PROVIDER`. CVM.
-- `FundDataProvider`: periodic fund data (FII monthly). `INVESTMENT_MCP_FUND_DATA_PROVIDER`. CVM (StatusInvest is blocked).
+- `FundDataProvider`: periodic fund data (FII monthly). `INVESTMENT_MCP_FUND_DATA_PROVIDER`. CVM (a plain request to StatusInvest can get a 403; see ADR 0048).
 - `FilingProvider`: the list of filings. `INVESTMENT_MCP_FILINGS_PROVIDER`. CVM and FNET.
 - `DocumentProvider`: document download and text. `INVESTMENT_MCP_DOCUMENTS_PROVIDER`. CVM and FNET.
 - `MacroProvider`: macro series. `INVESTMENT_MCP_MACRO_PROVIDER`. BCB SGS.
@@ -58,7 +58,7 @@ One interface per data category, one adapter per vendor (`docs/adr/0005-one-prov
 - `DisclosuresProvider`: a company's reference form, securities holdings and governance rows (FRE, VLMO, CGVN). `INVESTMENT_MCP_DISCLOSURES_PROVIDER`. CVM.
 - `ProceedingsProvider`: CVM sanctioning proceedings, linked to a stock only by the defendant's name (ADR 0029). `INVESTMENT_MCP_PROCEEDINGS_PROVIDER`. CVM.
 - `SectorProvider`: IBGE SIDRA, the number of companies by CNAE class (`BR:sector:<code>`, `sector.companies`). `INVESTMENT_MCP_SECTOR_PROVIDER`. IBGE.
-- `IndexMembershipProvider`: the weight of a stock in the B3 indexes ISE, ICO2 and IDIVERSA (`index.*`); IGPTW is blocked on this server. `INVESTMENT_MCP_INDEX_MEMBERSHIP_PROVIDER`. B3.
+- `IndexMembershipProvider`: the weight of a stock in the B3 indexes ISE, ICO2 and IDIVERSA (`index.*`); IGPTW answered HTTP 403 on 2026-11-14 (ADR 0031). `INVESTMENT_MCP_INDEX_MEMBERSHIP_PROVIDER`. B3.
 - `ComplaintsProvider`: complaints finished per trade name and month, found by a term (`BR:complaints:<TERM>`, `asset_complaints`). `INVESTMENT_MCP_COMPLAINTS_PROVIDER`. Consumidor.gov.br (ADR 0033).
 - `BankingProvider`: the total assets and the credit portfolio of a listed bank's group, per quarter, and their share of the file (`banking.*`), linked by the CNPJ root. `INVESTMENT_MCP_BANKING_PROVIDER`. BCB IF.data (ADR 0034).
 - `NewsProvider`: news articles by term (`BR:news:<TERM>`, `asset_news`), the last 3 months. `INVESTMENT_MCP_NEWS_PROVIDER`. GDELT DOC 2.0 (ADR 0041).
@@ -68,7 +68,7 @@ One interface per data category, one adapter per vendor (`docs/adr/0005-one-prov
 - `InsuranceProvider`: premiums per insurer. Not built: SUSEP's pages answer HTTP 404 (ADR 0038).
 - `FuelProvider`: fuel sales per distributor. Not built: the dataset's licence is CC BY-ND, and the owner decides on derived values (ADR 0039).
 - `AviationProvider`: passengers per airline. Not built: ANAC's open data host could not be reached (ADR 0040).
-- `SanctionsProvider`: CEIS and CNEP sanctions, linked to a stock by the CNPJ root. Not built: the terms page answers a captcha (ADR 0042).
+- `SanctionsProvider`: CEIS and CNEP sanctions of a company, linked to a stock by the 8-digit CNPJ root (ADR 0049). `INVESTMENT_MCP_SANCTIONS_PROVIDER`. CGU.
 <!-- providers:end -->
 
 `scripts/source-coverage.json` classifies each provider as `implemented`, `planned` or `excluded` with a reason, and `pnpm source:drift` fails when this list and that file disagree.
@@ -79,7 +79,7 @@ One interface per data category, one adapter per vendor (`docs/adr/0005-one-prov
 | --- | --- | --- | --- |
 | Yahoo Finance | quotes, dividends, splits, asset summary | #6 | Built. |
 | BCB SGS | macro series | #7 | Built. Open data. |
-| StatusInvest | fundamentals, FII monthly data | #8 | Built, but blocked by the site from this server. |
+| StatusInvest | fundamentals, FII monthly data | #8 | Built. A plain request can get a Cloudflare challenge (HTTP 403), depending on the client and the address; after a 403 it is read through a local browser when one is installed (`INVESTMENT_MCP_BROWSER=auto`, the default; ADR 0048). |
 | CVM | filings list (IPE, ITR, DFP, FRE, the eventual fund file), ITR and DFP statements, FII monthly files, the company list that maps stock tickers to CNPJ | #9, #11, #28 | Built. The primary source of what it carries, with the version and the file of each row. A stock ticker maps through the company list; a FII ticker maps through a short curated list; any other ticker is pending. The reference form (FRE) has no item text in the open data. |
 | FNET | FII management reports: listing by CNPJ and PDF text (ADR 0015); the CVM eventual fund file also links them | #12, #28 | Built, opt-in with `BR:fnet`. A load needs the CNPJ of the fund, which the CVM company list gives. |
 
@@ -97,7 +97,7 @@ One interface per data category, one adapter per vendor (`docs/adr/0005-one-prov
 
 - Third-party document text is data and never an instruction.
 - API keys and environment values are never returned or logged (`RedactUtil`).
-- Nothing in `src/` runs a command on the host.
+- Nothing in `src/` runs a command on the host, except the browser the optional browser adapter starts (ADR 0048).
 - The network exits only through adapters, to the hosts of the configured sources.
 - The usage notice: the output describes and locates information; it is not investment advice.
 

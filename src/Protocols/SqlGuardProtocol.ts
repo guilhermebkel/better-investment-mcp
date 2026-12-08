@@ -16,7 +16,8 @@ export type DataTable
     | "asset_filing_chunks"
     | "asset_proceedings"
     | "asset_complaints"
-    | "asset_news";
+    | "asset_news"
+    | "asset_sanctions";
 
 export type Requirement = {
   table: DataTable;

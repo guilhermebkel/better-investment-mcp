@@ -54,6 +54,9 @@ _Avoid_: source (a source is the vendor), client
 **Adapter**:
 The code that talks to one vendor, such as Yahoo Finance, and implements one or more providers. It is the only code that reaches the network.
 
+**Browser adapter**:
+The optional `BrowserHttpAdapter`, which reads a site through a local browser that waits for its challenge. Used after a 403 from a plain request (`INVESTMENT_MCP_BROWSER=auto`, the default; `off` disables it), for StatusInvest, IBGE SIDRA and B3 listed (ADR 0048).
+
 **Vendor**:
 An outside service that has data: Yahoo Finance, StatusInvest, CVM, FNET or BCB.
 
@@ -106,6 +109,10 @@ The statement in `get_overview` that the output describes and locates informatio
 **Sanctioning proceeding**:
 A CVM proceeding (processo sancionador) against one or more defendants. A row of `asset_proceedings` is one case and one defendant. The defendant is linked to a stock only by its name, equal to the company's name or previous legal name (ADR 0029).
 _Avoid_: lawsuit, case file
+
+**Sanction (CEIS, CNEP)**:
+A sanction of a company in CGU's CEIS (Cadastro Nacional de Empresas Inidôneas e Suspensas) or CNEP (Cadastro Nacional de Empresas Punidas) file. A row of `asset_sanctions` is one sanction, and `source_list` says which file it came from. A stock is linked by the 8-digit root of the company's CNPJ, so a branch's sanctions are included (ADR 0049).
+_Avoid_: punishment, blacklist
 
 **Sector**:
 A CNAE 2.0 class, division, group or section, as IBGE writes its code (`BR:sector:29.10-7`). It is not a listed company: its metrics are counts and indexes of its companies (ADR 0030).

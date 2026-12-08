@@ -45,6 +45,7 @@ export class ProviderRegistryService {
     complaints: "BR:consumidor_gov",
     banking: "BR:bcb",
     news: "BR:gdelt",
+    sanctions: "BR:cgu",
   };
 
   static readonly CATEGORY_TO_SETTING: Record<CacheCategory, ProviderSettingName> = {
@@ -69,6 +70,7 @@ export class ProviderRegistryService {
     complaints: "INVESTMENT_MCP_COMPLAINTS_PROVIDER",
     banking: "INVESTMENT_MCP_BANKING_PROVIDER",
     news: "INVESTMENT_MCP_NEWS_PROVIDER",
+    sanctions: "INVESTMENT_MCP_SANCTIONS_PROVIDER",
   };
 
   private readonly categoryToSettings: Record<CacheCategory, VendorSettings>;
@@ -98,6 +100,7 @@ export class ProviderRegistryService {
       complaints: ProviderRegistryService.parseSetting(env, "complaints"),
       banking: ProviderRegistryService.parseSetting(env, "banking"),
       news: ProviderRegistryService.parseSetting(env, "news"),
+      sanctions: ProviderRegistryService.parseSetting(env, "sanctions"),
     };
   }
 
@@ -124,6 +127,7 @@ export class ProviderRegistryService {
       complaints: {},
       banking: {},
       news: {},
+      sanctions: {},
     };
   }
 

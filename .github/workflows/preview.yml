@@ -1,6 +1,6 @@
 name: Branch image
 
-# Why: a push to a branch publishes its image as ghcr.io/<owner>/better-investment-mcp:<branch>, so the branch can be tested as a container before a release. Deleting the branch deletes that tag. The release tags (semver and latest) are never written here.
+# Why: a push to a branch publishes its image as ghcr.io/<owner>/better-investment-mcp:<branch>, built with the browser variant (WITH_BROWSER=1, ADR 0048), so the branch can be tested as a container before a release. Deleting the branch deletes that tag. The release tags (semver and latest) are never written here, and the release image has no browser.
 on:
   push:
     branches-ignore: [main]
@@ -56,12 +56,13 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # Why: the same Dockerfile and platform as the release image (linux/amd64); only the tag differs, so the branch's image is the one a release would build.
+      # Why: the same Dockerfile and platform as the release image (linux/amd64), built with the browser variant (WITH_BROWSER=1, ADR 0048) so the preview can exercise StatusInvest. The release image keeps the Dockerfile default (WITH_BROWSER=0).
       - uses: docker/build-push-action@v6
         with:
           context: .
           platforms: linux/amd64
           push: true
+          build-args: WITH_BROWSER=1
           tags: ${{ env.IMAGE }}:${{ steps.tag.outputs.slug }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -90,7 +91,7 @@ jobs:
             echo "No open pull request for ${BRANCH}; no comment."
             exit 0
           fi
-          body=$(printf '%s\n**Branch image**\n\n- Image: `%s`\n- Run it over stdio: `docker run -i --rm %s`\n\nLast commit: `%s`. The image tag is removed when the branch is deleted.' \
+          body=$(printf '%s\n**Branch image**\n\n- Image: `%s` (built with the browser variant)\n- Run it over stdio: `docker run -i --rm %s`\n\nLast commit: `%s`. The image tag is removed when the branch is deleted.' \
             "$marker" "$image" "$image" "$GITHUB_SHA")
           for pr in $prs; do
             existing=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${pr}/comments" --paginate \
@@ -126,10 +127,11 @@ jobs:
           PACKAGE: better-investment-mcp
         run: |
           set -euo pipefail
+          # Why: a failed API call fails this job (no "|| true"); only an answer with no matching version is the empty case.
           ids=$(gh api --paginate "users/${GITHUB_REPOSITORY_OWNER}/packages/container/${PACKAGE}/versions" \
-            --jq ".[] | select(.metadata.container.tags | index(\"${SLUG}\")) | .id" || true)
+            --jq ".[] | select(((.metadata.container.tags // []) | index(\"${SLUG}\") != null)) | .id")
           if [ -z "$ids" ]; then
-            echo "No image is tagged ${SLUG}; nothing to delete."
+            echo "::warning::No image is tagged ${SLUG}; nothing to delete."
             exit 0
           fi
           for id in $ids; do

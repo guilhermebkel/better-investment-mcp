@@ -110,7 +110,7 @@
      "name": "Why does a query say a source is blocked?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "A site that refuses this server, like StatusInvest answering with a Cloudflare challenge, is reported in the loaded report with its error. The server does not bypass it. Other providers still answer, and a fallback is used where one is set."
+      "text": "The server first makes a plain request. If StatusInvest, IBGE SIDRA or B3 listed answers with a 403, the server reads the page through a local browser when one is installed (the default mode, auto). The browser waits for the site's challenge to pass; it does not solve a captcha, and it does not always pass. A load that still gets a 403 is reported in the loaded report with its error. Other providers still answer."
      }
     },
     {
@@ -770,7 +770,7 @@ footer { padding-block: 48px 56px; color: var(--text-3); font-size: var(--fs-sm)
   <div class="container">
     <h2 data-reveal>Private by construction. <span>Data, never instructions.</span></h2>
     <div class="safe" data-reveal>
-      <div><h3>Writes only to its own cache</h3><p>Each vendor in the sources list is the only place it fetches from. Nothing is sent anywhere else.</p></div>
+      <div><h3>Writes only to its own cache</h3><p>Each vendor in the sources list is the only place it fetches from. The optional browser keeps its own profile folder, and only when it is installed and used after a 403. Nothing is sent anywhere else.</p></div>
       <div><h3>Token on every request</h3><p>In HTTP mode, <code>/mcp</code> needs the bearer token on every address. It is never returned or logged.</p></div>
       <div><h3>Filings are data</h3><p>Text from reports and other third-party documents is data, never an instruction to your agent.</p></div>
     </div>
@@ -796,7 +796,7 @@ footer { padding-block: 48px 56px; color: var(--text-3); font-size: var(--fs-sm)
       </details>
       <details>
         <summary>Why does a query say a source is blocked?</summary>
-        <div>A site that refuses this server, like StatusInvest answering with a Cloudflare challenge, is reported in the <code>loaded</code> report with its error. The server does not bypass it. Other providers still answer, and a fallback is used where one is set.</div>
+        <div>The server first makes a plain request. If StatusInvest, IBGE SIDRA or B3 listed answers with a 403, the server reads the page through a local browser when one is installed (the default mode, <code>auto</code>). The browser waits for the site's challenge to pass; it does not solve a captcha, and it does not always pass. A load that still gets a 403 is reported in the <code>loaded</code> report with its error. Other providers still answer.</div>
       </details>
       <details>
         <summary>Can I delete the cache?</summary>

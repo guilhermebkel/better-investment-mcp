@@ -22,3 +22,7 @@ The owner accepted the use of these IBGE series on 2026-11-14. That acceptance i
 
 - Table 6449, variable 2585 `Número de empresas e outras organizações`, unit `Unidades`, year 2021: `29.10-7 Fabricação de automóveis, camionetas e utilitários` has 57 companies; `10 Fabricação de produtos alimentícios` has 58,077.
 - The route answers HTTP 200 for the two categories in one request and HTTP 400 for a wrong classification id.
+
+## Amendment of 2026-12-08
+
+The 403 of 2026-11-14 did not reproduce on 2026-12-08. A plain GET of IBGE SIDRA table 6449, with a PostmanRuntime user agent, from the development container returned the table. The terms pages were not read again, so this amendment says nothing about the terms. After a 403 the request goes through the browser fallback of ADR 0048, when one is installed.

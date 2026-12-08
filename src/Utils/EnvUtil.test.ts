@@ -137,4 +137,56 @@ describe("EnvUtil.read()", () => {
       expect(() => EnvUtil.read()).toThrow(/INVESTMENT_MCP_HTTP_PORT must be a positive integer\./);
     });
   });
+
+  describe("when the browser variables are set", () => {
+    it("defaults the browser to auto, on the default channel, with the window visible", () => {
+      const env = EnvUtil.read();
+
+      expect(env.INVESTMENT_MCP_BROWSER).toBe("auto");
+      expect(env.INVESTMENT_MCP_BROWSER_CHANNEL).toBe("chrome");
+      expect(env.INVESTMENT_MCP_BROWSER_HEADLESS).toBe(false);
+    });
+
+    it("turns the browser on", () => {
+      vi.stubEnv("INVESTMENT_MCP_BROWSER", "on");
+
+      expect(EnvUtil.read().INVESTMENT_MCP_BROWSER).toBe("on");
+    });
+
+    it("accepts the auto mode, which reads through the browser only after a 403", () => {
+      vi.stubEnv("INVESTMENT_MCP_BROWSER", "auto");
+
+      expect(EnvUtil.read().INVESTMENT_MCP_BROWSER).toBe("auto");
+    });
+
+    it("refuses a browser mode other than off, on or auto and names the variable", () => {
+      vi.stubEnv("INVESTMENT_MCP_BROWSER", "maybe");
+
+      expect(() => EnvUtil.read()).toThrow(/INVESTMENT_MCP_BROWSER must be off, on or auto\./);
+    });
+
+    it("refuses a headless value other than true or false and names the variable", () => {
+      vi.stubEnv("INVESTMENT_MCP_BROWSER_HEADLESS", "yes");
+
+      expect(() => EnvUtil.read()).toThrow(/INVESTMENT_MCP_BROWSER_HEADLESS must be true or false\./);
+    });
+  });
+
+  describe("when the browser executable and arguments are set", () => {
+    it("keeps the executable path as it is", () => {
+      vi.stubEnv("INVESTMENT_MCP_BROWSER_EXECUTABLE_PATH", "/usr/bin/chromium");
+
+      expect(EnvUtil.read().INVESTMENT_MCP_BROWSER_EXECUTABLE_PATH).toBe("/usr/bin/chromium");
+    });
+
+    it("splits the arguments on commas, trims them and drops empty items", () => {
+      vi.stubEnv("INVESTMENT_MCP_BROWSER_ARGS", "--no-sandbox, ,--disable-gpu,");
+
+      expect(EnvUtil.read().INVESTMENT_MCP_BROWSER_ARGS).toStrictEqual(["--no-sandbox", "--disable-gpu"]);
+    });
+
+    it("has no arguments when the variable is not set", () => {
+      expect(EnvUtil.read().INVESTMENT_MCP_BROWSER_ARGS).toStrictEqual([]);
+    });
+  });
 });

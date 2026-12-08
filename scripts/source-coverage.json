@@ -18,7 +18,7 @@
     },
     "FundDataProvider": {
       "status": "implemented",
-      "reason": "Monthly FII data from the CVM monthly fund files (#28): net worth and the balance columns, one row per reference month, with the version and the files. StatusInvest (#8) is built, but the site blocks requests from this server, so its columns that CVM does not carry stay null."
+      "reason": "Monthly FII data from the CVM monthly fund files (#28): net worth and the balance columns, one row per reference month, with the version and the files. StatusInvest (#8) is built; a plain request can get a 403 from this server, depending on the client and the address, so its columns that CVM does not carry stay null; after a 403 it is read through a local browser when one is installed (INVESTMENT_MCP_BROWSER=auto, the default; ADR 0048)."
     },
     "FilingProvider": {
       "status": "implemented",
@@ -70,7 +70,7 @@
     },
     "IndexMembershipProvider": {
       "status": "implemented",
-      "reason": "The weight of a stock in the B3 indexes ISEE, ICO2 and IDVR (index.*, ADR 0031); IGPTW answers HTTP 403 from this server, so a load fails until it is readable."
+      "reason": "The weight of a stock in the B3 indexes ISEE, ICO2 and IDVR (index.*, ADR 0031); IGPTW answered HTTP 403 from this server on 2026-11-14 and was read on 2026-12-08, so the block depends on the client (ADR 0031)."
     },
     "ComplaintsProvider": {
       "status": "implemented",
@@ -109,8 +109,8 @@
       "reason": "ANAC: its open data host could not be reached; no dataset with its columns could be read (ADR 0040)."
     },
     "SanctionsProvider": {
-      "status": "excluded",
-      "reason": "CGU: the terms page answers a captcha; the server never bypasses it (ADR 0042)."
+      "status": "implemented",
+      "reason": "CGU's CEIS and CNEP sanctions (dadosabertos-download.cgu.gov.br, licence and attribution not confirmed), linked to a stock by the 8-digit CNPJ root; the file is found by date, up to 10 days back. The terms page is not read and its captcha is not bypassed (ADR 0049)."
     }
   }
 }

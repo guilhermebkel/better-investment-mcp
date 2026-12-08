@@ -231,12 +231,53 @@ Each category has a default, so a query works with no provider variable. A secon
 | `INVESTMENT_MCP_FX_PROVIDER` | `BR:bcb` | Closing PTAX rate per currency. |
 | `INVESTMENT_MCP_DISCLOSURES_PROVIDER` | `BR:cvm` | Company disclosures (FRE, VLMO, CGVN). |
 | `INVESTMENT_MCP_PROCEEDINGS_PROVIDER` | `BR:cvm` | CVM sanctioning proceedings of a stock, linked by the defendant's name (ADR 0029). |
+| `INVESTMENT_MCP_SANCTIONS_PROVIDER` | `BR:cgu` | CGU's CEIS and CNEP sanctions of a company, linked to a stock by the 8-digit CNPJ root (ADR 0049). |
 | `INVESTMENT_MCP_SECTOR_PROVIDER` | `BR:ibge` | Number of companies by CNAE class, from IBGE (ADR 0030). |
 | `INVESTMENT_MCP_INDEX_MEMBERSHIP_PROVIDER` | `BR:b3` | A stock's weight in the B3 indexes (ADR 0031). |
 | `INVESTMENT_MCP_COMPLAINTS_PROVIDER` | `BR:consumidor_gov` | Complaints finished per trade name and month, found by a term, from Consumidor.gov.br (ADR 0033). |
 | `INVESTMENT_MCP_BANKING_PROVIDER` | `BR:bcb` | A listed bank's group size and its share of the file, from BCB IF.data (ADR 0034). |
 | `INVESTMENT_MCP_NEWS_PROVIDER` | `BR:gdelt` | News articles by term, from GDELT DOC 2.0, the last 3 months (ADR 0041). |
 | `INVESTMENT_MCP_FUND_PROVIDER` | `BR:cvm` | Fund registry, daily figures and holdings, keyed by CNPJ. |
+
+### Browser fallback (optional)
+
+A plain request goes first. When StatusInvest, IBGE SIDRA or B3 (listed) answers it with a 403, the server reads the page through a local browser, if one is installed. Without one, the 403 is returned with a hint. Whether you need the browser depends on how those sites answer your address: it is tested on your machine, and the result is not promised for every address. The default is `auto`.
+
+1. The package lists `patchright` as an optional dependency (`pnpm install` installs it). Install the browser once, where the server runs: `npx patchright install chrome`.
+2. Nothing else to set: the default `auto` starts the browser on the first 403, and a window opens then and stays open while the server runs. Set `INVESTMENT_MCP_BROWSER=off` to disable it, or `on` to force it for StatusInvest.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `INVESTMENT_MCP_BROWSER` | `auto` | `off` uses plain HTTP only; `auto` uses plain HTTP and the browser only after a 403 from StatusInvest; `on` reads StatusInvest through the browser. Whether you need the browser depends on how StatusInvest answers your address: try `off` first. |
+| `INVESTMENT_MCP_BROWSER_CHANNEL` | `chrome` | The browser channel patchright starts. |
+| `INVESTMENT_MCP_BROWSER_HEADLESS` | `false` | `true` hides the window; the site may block a hidden browser more often. |
+| `INVESTMENT_MCP_BROWSER_PROFILE_DIR` | a folder in the cache directory | The browser profile, with the cookies of the sites it visits. |
+| `INVESTMENT_MCP_BROWSER_EXECUTABLE_PATH` | none | A browser executable to start instead of the channel. The Docker variant sets `/usr/bin/chromium`. |
+| `INVESTMENT_MCP_BROWSER_ARGS` | none | Extra browser arguments, comma-separated. `--no-sandbox` may be needed in a container; it weakens the browser's isolation. |
+
+#### Docker variant with the browser
+
+The default image has no browser. To build the variant with Chromium:
+
+```sh
+docker build --build-arg WITH_BROWSER=1 -t better-investment-mcp:browser .
+```
+
+The variant sets the executable path and headless mode. You still turn the browser on with `INVESTMENT_MCP_BROWSER=on`. Run it over HTTP with a token, and keep the profile on a volume:
+
+```sh
+docker run -d -p 3100:3100 -v investment-cache:/cache \
+  -e INVESTMENT_MCP_TRANSPORT=http -e INVESTMENT_MCP_HTTP_HOST=0.0.0.0 \
+  -e INVESTMENT_MCP_HTTP_TOKEN='your-long-random-secret' \
+  -e INVESTMENT_MCP_BROWSER=on \
+  better-investment-mcp:browser
+```
+
+Add `-e INVESTMENT_MCP_BROWSER_ARGS=--no-sandbox` only if Chromium cannot start its sandbox in the container.
+
+On CapRover, use the same variables and the `/cache` volume. CapRover builds from the repository's Dockerfile; a build argument is passed only if your CapRover version supports one. Otherwise build the variant as above, push it to a registry and point the app at that image. The branch workflow builds its image with the browser variant on every push to a branch, as `ghcr.io/guilhermebkel/better-investment-mcp:<branch>`. Branch names become tags with `-` in place of characters a Docker tag does not allow, so `feat/x` and `feat-x` share one tag. The release image has no browser. In both, the browser stays off until you set `INVESTMENT_MCP_BROWSER=on`.
+
+The default Docker image has no browser; the variant that has one is described below. A challenge that does not pass in 30 seconds fails the load with a 403. IBGE SIDRA and B3 listed also use it after a 403; the CGU host never does. See ADR 0048 for how to enable one, and validate it on your machine first.
 
 ## Data sources
 
@@ -251,12 +292,13 @@ Each category has a default, so a query works with no provider variable. A secon
 | CVM company and fund files | company registry (sector), the IR site, activity and previous legal name of a stock (FCA form), fund registry, daily quota and holdings | Open data. |
 | CVM FRE, VLMO and CGVN | reference form, securities holdings and governance rows of a company, by section, date and version | Open data. Each yearly zip is streamed; the last three years are read. |
 | yfinance (Python library) | quotes, dividends and splits, as an alternative to Yahoo | Needs `python3` and `pip install yfinance` on the machine; the Docker image already has both. Unofficial. |
-| StatusInvest | fundamentals, FII monthly data | Blocked: the site answers with a Cloudflare challenge, which the server does not bypass. |
+| StatusInvest | fundamentals, FII monthly data | Plain requests from some clients and addresses get a Cloudflare challenge (HTTP 403). After a 403 it is read through a local browser when one is installed (`INVESTMENT_MCP_BROWSER=auto`, the default; ADR 0048). |
 | CVM | filings list (IPE) | Open data. A ticker needs a CNPJ link that no source gives yet. |
 | CVM | ITR, DFP, Formulário de Referência | Built (issue #11). Open data; each yearly zip is streamed. |
 | CVM | sanctioning proceedings against a company (processo sancionador) | Open data (ODbL). A defendant is linked to a stock only when its name equals the company's name or previous legal name (ADR 0029). |
+| CGU | sanctions of a company (CEIS, CNEP) | Licence and attribution not confirmed yet. A sanction is linked to a stock by the 8-digit root of the CNPJ (ADR 0049). |
 | IBGE SIDRA | sector series: number of companies by CNAE class (table 6449) | Built, accepted by the owner (ADR 0030). The attribution text is still to be quoted; the producer price index (table 6903) is not built. |
-| B3 | index membership: ISE, ICO2 and IDIVERSA weights of a stock | Built, accepted by the owner (ADR 0031). The current portfolio only. IGPTW answers HTTP 403, so a load fails until it is readable. |
+| B3 | index membership: ISE, ICO2 and IDIVERSA weights of a stock | Built, accepted by the owner (ADR 0031). The current portfolio only. IGPTW answered HTTP 403 on 2026-11-14 and was read on 2026-12-08; the block depends on the client (ADR 0031). |
 | FNET | FII management reports | Built only if a spike passes. |
 
 Each load records the vendor that produced it in `load_runs`. The answer of `query_sql` does not name it.
@@ -301,7 +343,7 @@ No. The output describes and locates information. It is not investment advice, a
 <details>
 <summary><b>Why does a query say a source is blocked?</b></summary>
 
-A source that refuses this server (StatusInvest answers with a Cloudflare challenge) is reported in the `loaded` report with its error. The server does not bypass it. Other providers still answer, and a fallback is used where one is set.
+A source that refuses this server is reported in the `loaded` report with its error. With the default `INVESTMENT_MCP_BROWSER=auto`, a 403 from StatusInvest, IBGE SIDRA or B3 listed is read through a local browser when one is installed (ADR 0048). A challenge that does not pass is reported as a 403, and the server never solves a captcha. Other providers still answer, and a fallback is used where one is set.
 
 </details>
 

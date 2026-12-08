@@ -797,6 +797,12 @@
               },
               {
                 "group": [
+                  "patchright"
+                ],
+                "message": "Import patchright only in src/Adapters/Browser/."
+              },
+              {
+                "group": [
                   "@/**/Testing/**"
                 ],
                 "message": "Production code must not import test doubles: only tests may import src/Testing/."
@@ -845,6 +851,12 @@
                   "@duckdb/node-api"
                 ],
                 "message": "Import DuckDB only in src/Adapters/DuckDb/."
+              },
+              {
+                "group": [
+                  "patchright"
+                ],
+                "message": "Import patchright only in src/Adapters/Browser/."
               },
               {
                 "group": [
@@ -912,6 +924,12 @@
               },
               {
                 "group": [
+                  "patchright"
+                ],
+                "message": "Import patchright only in src/Adapters/Browser/."
+              },
+              {
+                "group": [
                   "@/**/Schemas/**",
                   "@/**/Utils/**",
                   "@/**/Adapters/**",
@@ -972,6 +990,12 @@
                   "@duckdb/node-api"
                 ],
                 "message": "Import DuckDB only in src/Adapters/DuckDb/."
+              },
+              {
+                "group": [
+                  "patchright"
+                ],
+                "message": "Import patchright only in src/Adapters/Browser/."
               },
               {
                 "group": [
@@ -1037,6 +1061,12 @@
               },
               {
                 "group": [
+                  "patchright"
+                ],
+                "message": "Import patchright only in src/Adapters/Browser/."
+              },
+              {
+                "group": [
                   "@/**/Adapters/**",
                   "@/**/Services/**",
                   "@/**/Operations/**",
@@ -1095,6 +1125,12 @@
                   "@duckdb/node-api"
                 ],
                 "message": "Import DuckDB only in src/Adapters/DuckDb/."
+              },
+              {
+                "group": [
+                  "patchright"
+                ],
+                "message": "Import patchright only in src/Adapters/Browser/."
               },
               {
                 "group": [
@@ -1157,6 +1193,12 @@
               },
               {
                 "group": [
+                  "patchright"
+                ],
+                "message": "Import patchright only in src/Adapters/Browser/."
+              },
+              {
+                "group": [
                   "@/**/Operations/**",
                   "@/**/Surfaces/**",
                   "@/**/Setup/**"
@@ -1177,6 +1219,59 @@
     {
       "files": [
         "src/Adapters/DuckDb/**/*.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "../*",
+                  "../**"
+                ],
+                "message": "Import from \"@/...\" instead of a relative parent path."
+              },
+              {
+                "group": [
+                  "./*",
+                  "./**"
+                ],
+                "message": "Import from \"@/...\" even within the same folder."
+              },
+              {
+                "regex": "^@/.*\\.js$",
+                "message": "Import the source file itself: \"@/....ts\" (allowImportingTsExtensions)."
+              },
+              {
+                "group": [
+                  "@modelcontextprotocol/sdk",
+                  "@modelcontextprotocol/sdk/**"
+                ],
+                "message": "Import the MCP SDK only in src/Setup/ and src/Surfaces/."
+              },
+              {
+                "group": [
+                  "@/**/Operations/**",
+                  "@/**/Surfaces/**",
+                  "@/**/Setup/**"
+                ],
+                "message": "Adapters must not import Operations, Surfaces, Setup: layers only import the ones below them."
+              },
+              {
+                "group": [
+                  "@/**/Testing/**"
+                ],
+                "message": "Production code must not import test doubles: only tests may import src/Testing/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/Adapters/Browser/**/*.ts"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -1269,6 +1364,12 @@
               },
               {
                 "group": [
+                  "patchright"
+                ],
+                "message": "Import patchright only in src/Adapters/Browser/."
+              },
+              {
+                "group": [
                   "@/**/Surfaces/**",
                   "@/**/Setup/**"
                 ],
@@ -1317,6 +1418,12 @@
                   "@duckdb/node-api"
                 ],
                 "message": "Import DuckDB only in src/Adapters/DuckDb/."
+              },
+              {
+                "group": [
+                  "patchright"
+                ],
+                "message": "Import patchright only in src/Adapters/Browser/."
               },
               {
                 "group": [
@@ -1370,6 +1477,12 @@
               },
               {
                 "group": [
+                  "patchright"
+                ],
+                "message": "Import patchright only in src/Adapters/Browser/."
+              },
+              {
+                "group": [
                   "@/**/Testing/**"
                 ],
                 "message": "Production code must not import test doubles: only tests may import src/Testing/."
@@ -1417,6 +1530,12 @@
                   "@duckdb/node-api"
                 ],
                 "message": "Import DuckDB only in src/Adapters/DuckDb/."
+              },
+              {
+                "group": [
+                  "patchright"
+                ],
+                "message": "Import patchright only in src/Adapters/Browser/."
               }
             ]
           }
