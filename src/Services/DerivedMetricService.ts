@@ -79,7 +79,15 @@ export class DerivedMetricService {
     { name: "lucro_cagr3", line: "net_income", years: 3 },
   ];
 
+  static isFinancialInstitution(lines: readonly StatementLine[]): boolean {
+    // Why: a financial institution (a bank, an insurer) files its balance sheet without the cash line of an industrial company (1.01.01); with no such line the company is not read at all, so neither the derived names nor the CVM fallback give it a row (ADR 0055). A doubt, such as a company with no statement line, is no row.
+    return !lines.some((line) => line.metric === DerivedMetricService.LINE_TO_METRIC.cash);
+  }
+
   static compute(lines: readonly StatementLine[]): DerivedRow[] {
+    if (DerivedMetricService.isFinancialInstitution(lines)) {
+      return [];
+    }
     // Why: the rows are computed from the statement lines the store holds for one asset; a flow is a quarter or a year, a stock is one balance sheet day. Only the debt and cash of a balance sheet day and the growth of the years are written here.
     const periods = [...DerivedMetricService.groupPeriods(lines).values()];
     const flows = periods
@@ -101,6 +109,9 @@ export class DerivedMetricService {
   }
 
   static computeFundamentals(lines: readonly StatementLine[]): FallbackRow[] {
+    if (DerivedMetricService.isFinancialInstitution(lines)) {
+      return [];
+    }
     // Why: the fundamental indicators StatusInvest publishes, computed from the same statement lines, with StatusInvest's formula and scale (ADR 0055). A margin, a return and a growth are percent; a debt over EBIT or over equity is a multiple.
     const periods = [...DerivedMetricService.groupPeriods(lines).values()];
     const annuals = periods

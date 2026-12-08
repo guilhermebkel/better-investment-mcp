@@ -265,6 +265,7 @@ describe("DerivedMetricService.computeFundamentals()", () => {
         buildLine("net_income_controllers", WEGE_2025_START, WEGE_2025_END, WEGE_2025_NET_INCOME_CONTROLLERS),
         buildLine("equity", WEGE_2025_END, WEGE_2025_END, WEGE_2025_EQUITY),
         buildLine("equity_non_controlling", WEGE_2025_END, WEGE_2025_END, WEGE_2025_NON_CONTROLLING),
+        buildLine("cash", WEGE_2024_END, WEGE_2024_END, WEGE_2024_CASH),
       ];
 
       const roe2024 = readWege(lines, "roe", WEGE_2024_END);
@@ -380,5 +381,63 @@ describe("DerivedMetricService.write()", () => {
 
     expect(written).toBe(0);
     expect(await readDerived(ASSET_ID)).toStrictEqual([]);
+  });
+});
+
+describe("DerivedMetricService.isFinancialInstitution()", () => {
+  const buildBankLines = (): StatementLine[] => [
+    buildLine("revenue", YEAR_START, YEAR_END, REVENUE),
+    buildLine("gross_profit", YEAR_START, YEAR_END, 400),
+    buildLine("ebit", YEAR_START, YEAR_END, 200),
+    buildLine("net_income", YEAR_START, YEAR_END, NET_INCOME),
+    buildLine("net_income_controllers", YEAR_START, YEAR_END, 100),
+    buildLine("current_assets", YEAR_END, YEAR_END, 500),
+    buildLine("current_liabilities", YEAR_END, YEAR_END, 250),
+    buildLine("equity", YEAR_END, YEAR_END, 800),
+    buildLine("long_term_loans", YEAR_END, YEAR_END, LONG_TERM_LOANS),
+  ];
+
+  const buildIndustrialLines = (): StatementLine[] => [
+    ...buildYearLines(YEAR_START, YEAR_END, REVENUE),
+    buildLine("gross_profit", YEAR_START, YEAR_END, 400),
+    buildLine("ebit", YEAR_START, YEAR_END, 200),
+    buildLine("net_income_controllers", YEAR_START, YEAR_END, 100),
+    buildLine("current_assets", YEAR_END, YEAR_END, 500),
+    buildLine("current_liabilities", YEAR_END, YEAR_END, 250),
+    buildLine("equity", YEAR_END, YEAR_END, 800),
+    buildLine("equity_non_controlling", YEAR_END, YEAR_END, 200),
+  ];
+
+  it("gives no derived name and no fundamental to a bank, even with 1.01 and 2.01 present", () => {
+    // Why: a bank's statements of the CVM plan have revenue from the financial intermediation and the 1.01 and 2.01 totals, but no cash line 1.01.01 (the fixture is that shape).
+    const bankLines = buildBankLines();
+
+    expect(DerivedMetricService.isFinancialInstitution(bankLines)).toBe(true);
+    expect(DerivedMetricService.compute(bankLines)).toStrictEqual([]);
+    expect(DerivedMetricService.computeFundamentals(bankLines)).toStrictEqual([]);
+  });
+
+  it("reads an industrial company, whose statements have the cash line", () => {
+    const industrialLines = buildIndustrialLines();
+    const rows = DerivedMetricService.computeFundamentals(industrialLines);
+    const liquidity = rows.find((row) => row.metric === "fundamental.liquidezcorrente");
+    const derivedRows = DerivedMetricService.compute(industrialLines);
+
+    expect(DerivedMetricService.isFinancialInstitution(industrialLines)).toBe(false);
+    expect(liquidity?.value).toBe(2);
+    expect(derivedRows.length).toBeGreaterThan(0);
+  });
+
+  it("writes no current ratio when the 1.01 or the 2.01 total is missing, even for an industrial company", () => {
+    const lines = buildIndustrialLines().filter((line) => line.metric !== METRIC_OF.current_assets);
+    const rows = DerivedMetricService.computeFundamentals(lines);
+
+    expect(rows.some((row) => row.metric === "fundamental.liquidezcorrente")).toBe(false);
+    expect(rows.some((row) => row.metric === "fundamental.margemliquida")).toBe(true);
+  });
+
+  it("treats a company with no statement line as no company to read: no row", () => {
+    expect(DerivedMetricService.isFinancialInstitution([])).toBe(true);
+    expect(DerivedMetricService.computeFundamentals([])).toStrictEqual([]);
   });
 });
