@@ -20,7 +20,7 @@ import { CvmStatementAdapter } from "@/Adapters/Cvm/CvmStatementAdapter.ts";
 import { CvmTickerAdapter } from "@/Adapters/Cvm/CvmTickerAdapter.ts";
 import { FnetAdapter } from "@/Adapters/Fnet/FnetAdapter.ts";
 import { FnetDocumentAdapter } from "@/Adapters/Fnet/FnetDocumentAdapter.ts";
-import { DEFAULT_BROWSER_CHANNEL } from "@/Schemas/EnvSchema.ts";
+import { DEFAULT_BROWSER_CHANNEL, DEFAULT_BROWSER_MODE } from "@/Schemas/EnvSchema.ts";
 import { HttpAdapter } from "@/Adapters/Http/HttpAdapter.ts";
 import { IbgeSectorAdapter } from "@/Adapters/Ibge/IbgeSectorAdapter.ts";
 import { StatusInvestAdapter } from "@/Adapters/StatusInvest/StatusInvestAdapter.ts";
@@ -50,7 +50,7 @@ const BROWSER_PROFILE_DIRECTORY = "investment-mcp-browser-profile";
 
 export class VendorCatalogService {
   static buildStatusInvestHttp(env: Env, launcher?: BrowserLauncherPort): HttpPort {
-    // Why: the browser is opt-in (ADR 0048): off by default, the StatusInvest adapter gets the same HttpAdapter as before.
+    // Why: the default is auto (ADR 0048): plain HTTP first; off disables the browser and on forces it for StatusInvest.
     const browserModeToHttpBuilder: Record<NonNullable<Env["INVESTMENT_MCP_BROWSER"]>, () => HttpPort> = {
       off: () => VendorCatalogService.buildPlainStatusInvestHttp(),
       on: () => VendorCatalogService.buildStatusInvestBrowser(env, launcher),
@@ -60,7 +60,7 @@ export class VendorCatalogService {
         VendorCatalogService.buildStatusInvestBrowser(env, launcher),
       ),
     };
-    return browserModeToHttpBuilder[env.INVESTMENT_MCP_BROWSER ?? "off"]();
+    return browserModeToHttpBuilder[env.INVESTMENT_MCP_BROWSER ?? DEFAULT_BROWSER_MODE]();
   }
 
   private static buildPlainStatusInvestHttp(): HttpAdapter {

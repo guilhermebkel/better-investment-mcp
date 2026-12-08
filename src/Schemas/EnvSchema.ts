@@ -3,6 +3,8 @@ import type { Env } from "@/Protocols/EnvProtocol.ts";
 
 const DEFAULT_CACHE_TTL_SECONDS = 86_400;
 export const DEFAULT_BROWSER_CHANNEL = "chrome";
+// Why: the owner's decision (ADR 0048): plain HTTP first, the browser only after a 403 from a source that has one.
+export const DEFAULT_BROWSER_MODE: "off" | "on" | "auto" = "auto";
 
 const OptionalTextSchema = z.string().optional().transform((text) => (text === undefined || text === "" ? undefined : text));
 
@@ -45,7 +47,7 @@ const parsePositiveInteger = (name: string, defaultValue: number) => z
 
 const BrowserModeSchema = OptionalTextSchema.pipe(
   z.enum(["off", "on", "auto"], { error: "INVESTMENT_MCP_BROWSER must be off, on or auto." }).optional(),
-).transform((mode) => mode ?? "off");
+).transform((mode) => mode ?? DEFAULT_BROWSER_MODE);
 
 const BrowserChannelSchema = OptionalTextSchema.transform((channel) => channel ?? DEFAULT_BROWSER_CHANNEL);
 

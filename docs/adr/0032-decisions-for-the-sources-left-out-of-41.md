@@ -37,6 +37,6 @@ Issue #59 lists six items that #41 left out. The owner answered all six on 2026-
 
 - Scope: the owner uses the server only on his own machine, for himself. For that use, the rule "the server never bypasses a block (HTTP 403, a captcha, a login)" and the stop at a source's terms do not block StatusInvest.
 - Mechanism: an optional `BrowserHttpAdapter` runs a browser (patchright) behind `HttpPort`, and is used for StatusInvest only. It is opt-in and off by default.
-- Default unchanged: the published package does not enable it, and its behavior is the same as before this amendment. Every other source keeps the rules above, and the licence gate stays for every source that is not StatusInvest.
+- Default changed by the owner's decision of 2026-12-08 (ADR 0048): the mode defaults to `auto`, so the published package tries the browser after a 403 whenever a Chrome or Chromium is installed. This amendment's earlier "default unchanged" no longer holds. The change reaches this record's reopen condition below ("enabled for anyone other than the owner"); the owner chose it knowingly, and the scope stays the owner's personal local use. The reopen condition is recorded as triggered, for the owner to confirm. Every other source keeps the rules above, and the licence gate stays for every source that is not StatusInvest.
 - Reopen this decision if the adapter is enabled for anyone other than the owner, or if the server is shared, published as a hosted service, or used for another source.
 - This amendment does not read StatusInvest's terms; they are not quoted here.

@@ -139,10 +139,10 @@ describe("EnvUtil.read()", () => {
   });
 
   describe("when the browser variables are set", () => {
-    it("defaults the browser to off, on the default channel, with the window visible", () => {
+    it("defaults the browser to auto, on the default channel, with the window visible", () => {
       const env = EnvUtil.read();
 
-      expect(env.INVESTMENT_MCP_BROWSER).toBe("off");
+      expect(env.INVESTMENT_MCP_BROWSER).toBe("auto");
       expect(env.INVESTMENT_MCP_BROWSER_CHANNEL).toBe("chrome");
       expect(env.INVESTMENT_MCP_BROWSER_HEADLESS).toBe(false);
     });

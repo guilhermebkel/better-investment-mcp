@@ -50,5 +50,5 @@ A download that is cut off can still start with `%PDF`, so `CvmDocumentAdapter` 
 
 - Decision 1 is amended in part, for StatusInvest only: on the owner's own machine, `BrowserHttpAdapter` (opt-in, behind `HttpPort`) may pass the Cloudflare 403 that blocks StatusInvest. See ADR 0032, "Amendment of 2026-12-07".
 - For CVM, RAD and every other source, the no-bypass rule of Decision 1 is unchanged.
-- The published package keeps its default behavior.
+- The published package keeps its default behavior for CVM and RAD. For StatusInvest, the default changed on 2026-12-08 to `auto` (ADR 0048, ADR 0032): the browser starts after a 403 when a browser is installed.
 

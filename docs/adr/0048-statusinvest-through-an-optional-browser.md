@@ -2,7 +2,7 @@
 
 Date: 2026-12-07.
 
-Status: accepted; implemented with this decision. It amends ADR 0018 (StatusInvest part) and applies the amendment of ADR 0032 ("Amendment of 2026-12-07") for StatusInvest only.
+Status: accepted; implemented with this decision. It amends ADR 0018 (StatusInvest part) and applies the amendment of ADR 0032 ("Amendment of 2026-12-07") for StatusInvest only. Its default is changed by the owner's decision of 2026-12-08 (see Decision).
 
 StatusInvest answers plain HTTP requests from this server with a Cloudflare challenge (HTTP 403), so its fundamentals and FII monthly fallback data are blocked (ADR 0015, ADR 0018). The owner uses the server only on his own machine, for himself, and has decided to read that site through a browser on that machine.
 
@@ -13,7 +13,9 @@ StatusInvest answers plain HTTP requests from this server with a Cloudflare chal
 - Each request is a `fetch` that runs inside that page, same-origin, so the cookies the challenge set are sent with it. The adapter never sends requests from Node: the Node TLS stack and IP are not what the site sees from the browser.
 - Calls are serialized per adapter, one at a time. `close()` closes the pages and the browser session.
 - Only `https` addresses in the adapter's host list are read. Caller headers and `getCookies` and `downloadToFile` are refused as not supported.
-- The adapter is used for StatusInvest only, and only when `INVESTMENT_MCP_BROWSER=on`. The default is `off`: `VendorCatalogService.buildStatusInvestHttp()` then returns the `HttpAdapter` as before, and the published package behaves the same.
+- Default changed on 2026-12-08 by the owner's decision: `INVESTMENT_MCP_BROWSER` defaults to `auto`. Plain HTTP is tried first, and the browser is used only after a 403 from StatusInvest. The browser starts on the first 403, never before. `off` disables the browser and returns the plain `HttpAdapter` as before; `on` forces the browser for StatusInvest.
+- Consequence for the published package: where Chrome or Chromium is installed, it now opens the browser after a 403 from StatusInvest. Where none is installed, the browser start fails and the 403 is returned with a short hint (the install command or `INVESTMENT_MCP_BROWSER_EXECUTABLE_PATH`, or `off` to silence it). This changes what ADR 0032 ("Amendment of 2026-12-07") and ADR 0025 (CVM) said about the default of the published package; both are amended to match. The acceptance scope stays the owner's personal local use. The reopen condition of ADR 0032 ("enabled for anyone other than the owner") is triggered by this default; the owner decided it knowingly and must confirm it.
+- Owner decision: the default and the scope above are the owner's, recorded here as his decision.
 - Options, all read in `EnvUtil`: `INVESTMENT_MCP_BROWSER_CHANNEL` (default `chrome`), `INVESTMENT_MCP_BROWSER_HEADLESS` (default `false`, a visible window, as the patchright README recommends), and `INVESTMENT_MCP_BROWSER_PROFILE_DIR` (default: a folder named `investment-mcp-browser-profile` in `INVESTMENT_MCP_CACHE_DIR`, or in the system temporary directory). No environment value is logged or put in an error.
 - The browser is `patchright` 1.64.3 (Apache-2.0, Node 20 or later), pinned exactly in `optionalDependencies`. Only `src/Adapters/Browser/BrowserHttpAdapter.ts` imports it, and only dynamically, when the browser is started. The bundle keeps it external (`tsup.config.ts`), `pnpm check:licenses` checks it as a runtime package, and the lint rule for vendor SDKs allows the import only in that folder.
 - The browser binary is not an npm package. The owner installs it on the machine that runs the server with `npx patchright install chrome`.

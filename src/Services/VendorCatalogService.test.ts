@@ -10,8 +10,18 @@ const STATUS_INVEST_FII_URL = "https://statusinvest.com.br/fii/getcaixa?code=KNR
 
 describe("VendorCatalogService.buildStatusInvestHttp()", () => {
   describe("when INVESTMENT_MCP_BROWSER is not set", () => {
-    it("returns the plain HTTP adapter, as before the browser existed", () => {
+    it("returns the auto fallback adapter, which starts no browser until a read gets a 403", () => {
+      const browser = FakeBrowser.build();
       const env = RawEnvSchema.parse({});
+
+      expect(VendorCatalogService.buildStatusInvestHttp(env, browser.launcher)).toBeInstanceOf(FallbackHttpAdapter);
+      expect(browser.launches).toHaveLength(0);
+    });
+  });
+
+  describe("when INVESTMENT_MCP_BROWSER is off", () => {
+    it("returns the plain HTTP adapter only", () => {
+      const env = RawEnvSchema.parse({ INVESTMENT_MCP_BROWSER: "off" });
 
       expect(VendorCatalogService.buildStatusInvestHttp(env)).toBeInstanceOf(HttpAdapter);
     });

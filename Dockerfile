@@ -34,7 +34,7 @@ FROM runtime AS image-0
 FROM runtime AS image-1
 # Why: Chromium is the browser of the StatusInvest adapter in this variant (ADR 0048); nss, freetype, harfbuzz, the CA certificates and the fonts are what it needs to start and draw pages. Unpinned, as the other apk packages above.
 RUN apk add --no-cache chromium nss freetype harfbuzz ca-certificates ttf-freefont
-# Why: the container has no display, so the browser runs headless; the operator still turns the browser on with INVESTMENT_MCP_BROWSER=on.
+# Why: the container has no display, so the browser runs headless; the browser mode defaults to auto (it starts only after a 403); the operator sets INVESTMENT_MCP_BROWSER=off to disable it.
 ENV INVESTMENT_MCP_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium INVESTMENT_MCP_BROWSER_HEADLESS=true
 
 FROM image-${WITH_BROWSER}

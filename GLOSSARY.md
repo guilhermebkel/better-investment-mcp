@@ -55,7 +55,7 @@ _Avoid_: source (a source is the vendor), client
 The code that talks to one vendor, such as Yahoo Finance, and implements one or more providers. It is the only code that reaches the network.
 
 **Browser adapter**:
-The optional `BrowserHttpAdapter`, which reads a site through a local browser that waits for its challenge. Off by default (`INVESTMENT_MCP_BROWSER`), used for StatusInvest only (ADR 0048).
+The optional `BrowserHttpAdapter`, which reads a site through a local browser that waits for its challenge. Used after a 403 from a plain request (`INVESTMENT_MCP_BROWSER=auto`, the default; `off` disables it), for StatusInvest only so far (ADR 0048).
 
 **Vendor**:
 An outside service that has data: Yahoo Finance, StatusInvest, CVM, FNET or BCB.

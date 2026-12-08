@@ -21,5 +21,5 @@ The source map (issue of the personal analysis) asks for B3 identifiers and quot
 
 ## Amendment of 2026-12-07
 
-- For StatusInvest only, `INVESTMENT_MCP_BROWSER=on` reads the site through a local browser that waits for the challenge (ADR 0048). Off by default; the default behavior is the one above.
+- For StatusInvest only, a 403 on a plain request is read through a local browser that waits for the challenge (ADR 0048); `INVESTMENT_MCP_BROWSER=auto` is the default since 2026-12-08, and `off` disables it.
 - Packaging: the yfinance path needs `python3` and the `yfinance` package on the machine that runs the server. The npm package does not install them.
