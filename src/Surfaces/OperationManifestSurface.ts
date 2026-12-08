@@ -11,7 +11,8 @@ export class OperationManifestSurface {
     const overview = new GetOverviewOperation(dependencies.overview);
     const querySql = new QuerySqlOperation(dependencies.querySql);
     const notifyLoadFinish = new NotifyLoadFinishOperation(dependencies.notifyLoadFinish);
-    return [overview, new GetGuideOperation(), querySql, notifyLoadFinish];
+    const guide = new GetGuideOperation(dependencies.guide);
+    return [overview, guide, querySql, notifyLoadFinish];
   }
 
   static formatToolName(operationName: string): string {

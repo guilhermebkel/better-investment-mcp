@@ -8,10 +8,10 @@ An MCP server that gives an AI agent data on Brazilian assets (US stocks later):
 
 ## Tools
 
-Three tools are read-only (`docs/adr/0003-all-data-is-read-through-one-sql-tool.md`), and one sends a notice (`docs/adr/0028-load-callback-to-a-url-the-agent-gives.md`):
+Three tools are read-only (`docs/adr/0003-all-data-is-read-through-one-sql-tool.md`, amended by `docs/adr/0056-the-query-reference-is-one-guide-tool.md`), and one sends a notice (`docs/adr/0028-load-callback-to-a-url-the-agent-gives.md`):
 
-- `get_overview`: what the server has, the tables, the filter rule, what is loaded now, and the usage notice.
-- `get_guide`: one topic at a time (`sql`, `search`, `sources`, `limits`) with examples that run.
+- `get_overview`: what the server has, the tables, what is loaded now, and the usage notice.
+- `get_guide`: one topic at a time (overview, tables, metrics, sql, search, sources, analysis, fre, limits, derived) with examples that run.
 - `query_sql`: one `SELECT` over the tables below.
 
 The skeleton is built in issue #2, the final texts in issue #13.
@@ -43,7 +43,7 @@ One interface per data category, one adapter per vendor (`docs/adr/0005-one-prov
 <!-- providers:start -->
 - `QuoteProvider`: prices and splits. `INVESTMENT_MCP_QUOTES_PROVIDER`. Yahoo Finance, the yfinance library, and B3 COTAHIST (daily quotes).
 - `DividendProvider`: dividends. `INVESTMENT_MCP_DIVIDENDS_PROVIDER`. Yahoo Finance and the yfinance library.
-- `FundamentalsProvider`: yearly fundamentals. `INVESTMENT_MCP_FUNDAMENTALS_PROVIDER`. StatusInvest.
+- `FundamentalsProvider`: yearly fundamentals. `INVESTMENT_MCP_FUNDAMENTALS_PROVIDER`. StatusInvest. When it does not answer for a stock, the indicators the CVM statements can compute are written under the same names, unit `derived_from_cvm` (ADR 0055).
 - `StatementProvider`: financial statements (ITR, DFP). `INVESTMENT_MCP_STATEMENTS_PROVIDER`. CVM.
 - `FundDataProvider`: periodic fund data (FII monthly). `INVESTMENT_MCP_FUND_DATA_PROVIDER`. CVM (a plain request to StatusInvest can get a 403; see ADR 0048).
 - `FilingProvider`: the list of filings. `INVESTMENT_MCP_FILINGS_PROVIDER`. CVM and FNET.

@@ -12,6 +12,7 @@ import { SqlGuardService } from "@/Services/SqlGuardService.ts";
 import { StoreService } from "@/Services/StoreService.ts";
 import { FakeProvider } from "@/Testing/FakeProvider.ts";
 import type { LoadedEntry } from "@/Protocols/LoaderProtocol.ts";
+import { DERIVED_FROM_CVM_UNIT, PROVISIONAL_FALLBACK_NOTE } from "@/Services/DerivedMetricService.ts";
 const START_MS = Date.parse("2026-11-08T12:00:00Z");
 const STOCK = "stock";
 const FAKE_VENDOR = "fake";
@@ -20,6 +21,9 @@ const BR_MARKET = "BR";
 const PETR4_TICKER = "PETR4";
 const QUOTE_DATE = "2026-11-06";
 const PETR4_ASSET_ID = "BR:stock:PETR4";
+const UNKNOWN_ASSET_ID = "BR:stock:NAOEXISTE";
+const NOT_KNOWN_HINT = "is not a known asset_id";
+const EVENT_NOTE = "The table may have no events in that period.";
 const PETR4_QUOTE = {
   asset_id: PETR4_ASSET_ID,
   reference_time_start: QUOTE_DATE,
@@ -288,6 +292,8 @@ describe("QuerySqlOperation.execute()", () => {
         { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_DIR: directory, INVESTMENT_MCP_CACHE_TTL_SECONDS: 60 },
         () => START_MS,
       );
+      // Why: the asset is known to the store (its registry row is written by the registry load); the empty month is the only gap.
+      await store.writer.run(`INSERT INTO asset (asset_id, market, asset_type, code) VALUES ('${PETR4_ASSET_ID}', 'BR', 'stock', 'PETR4')`);
       const loader = {
         ensure: () => Promise.resolve([{
           market: BR_MARKET,
@@ -311,6 +317,137 @@ describe("QuerySqlOperation.execute()", () => {
       expect(answer.isError).toBe(false);
       expect(answer.message).toContain("0 rows.");
       expect(answer.message).toContain(`Published periodicity: ${PERIODICITY}.`);
+      expect(answer.message).toContain(`Reference period loaded: ${MONTH_START} to ${MONTH_END}.`);
+      expect(answer.message).not.toContain("The table may have no events in that period.");
+    });
+
+    it("does not say the table may have no events for an asset_metrics query with an unknown metric name", async () => {
+      const directory = mkdtempSync(TEMP_PREFIX);
+      vi.spyOn(process.stderr, "write").mockReturnValue(true);
+      const store = await StoreService.open(
+        { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_DIR: directory, INVESTMENT_MCP_CACHE_TTL_SECONDS: 60 },
+        () => START_MS,
+      );
+      await store.writer.run(`INSERT INTO asset (asset_id, market, asset_type, code) VALUES ('${PETR4_ASSET_ID}', 'BR', 'stock', 'PETR4')`);
+      const loader = {
+        ensure: () => Promise.resolve([{
+          market: BR_MARKET,
+          ticker: PETR4_TICKER,
+          category: "statements" as const,
+          status: "loaded" as const,
+          isFallback: false,
+          rowsWritten: 0,
+          requestedPeriod: { from: MONTH_START, to: MONTH_END },
+          periodicity: PERIODICITY,
+        }]),
+      };
+      const operation = new QuerySqlOperation({
+        loader,
+        guard: new SqlGuardService(store.writer),
+        openReader: () => store.openReader(),
+      });
+      const answer = await operation.execute({ sql: MONTH_SQL.replace("statement.dre_con.3_01", "fundamental.margem_liquida") });
+      store.close();
+      rmSync(directory, { recursive: true, force: true });
+      expect(answer.message).toContain("0 rows.");
+      expect(answer.message).not.toContain(EVENT_NOTE);
+    });
+
+    it("says the table may have no events in the loaded period for an empty asset_splits query", async () => {
+      const directory = mkdtempSync(TEMP_PREFIX);
+      vi.spyOn(process.stderr, "write").mockReturnValue(true);
+      const store = await StoreService.open(
+        { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_DIR: directory, INVESTMENT_MCP_CACHE_TTL_SECONDS: 60 },
+        () => START_MS,
+      );
+      await store.writer.run(`INSERT INTO asset (asset_id, market, asset_type, code) VALUES ('${PETR4_ASSET_ID}', 'BR', 'stock', 'PETR4')`);
+      const loader = {
+        ensure: () => Promise.resolve([{
+          market: BR_MARKET,
+          ticker: PETR4_TICKER,
+          category: "quotes" as const,
+          status: "loaded" as const,
+          isFallback: false,
+          rowsWritten: 0,
+          requestedPeriod: { from: MONTH_START, to: MONTH_END },
+        }]),
+      };
+      const operation = new QuerySqlOperation({
+        loader,
+        guard: new SqlGuardService(store.writer),
+        openReader: () => store.openReader(),
+      });
+      const sql = `SELECT ratio FROM asset_splits WHERE ${FILTER} AND ex_time BETWEEN '${MONTH_START}' AND '${MONTH_END}'`;
+      const answer = await operation.execute({ sql });
+      store.close();
+      rmSync(directory, { recursive: true, force: true });
+      expect(answer.message).toContain("0 rows.");
+      expect(answer.message).toContain(`Reference period loaded: ${MONTH_START} to ${MONTH_END}.`);
+      expect(answer.message).toContain(EVENT_NOTE);
+    });
+
+    it("does not say a period was loaded for an asset the store does not know, and names the unknown asset (L2)", async () => {
+      const directory = mkdtempSync(TEMP_PREFIX);
+      vi.spyOn(process.stderr, "write").mockReturnValue(true);
+      const store = await StoreService.open(
+        { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_DIR: directory, INVESTMENT_MCP_CACHE_TTL_SECONDS: 60 },
+        () => START_MS,
+      );
+      // Why: a load of an unknown ticker writes its run; the run and the coverage it makes are no proof that the asset exists.
+      await store.writer.run(`INSERT INTO load_runs (run_id, category, asset_id, source, started_at, finished_at, expires_at, rows_read) VALUES ('run-na', 'statements', '${UNKNOWN_ASSET_ID}', 'cvm', now(), now(), now(), 0)`);
+      const loader = {
+        ensure: () => Promise.resolve([{
+          market: BR_MARKET,
+          ticker: "NAOEXISTE",
+          category: "statements" as const,
+          status: "loaded" as const,
+          isFallback: false,
+          rowsWritten: 0,
+          requestedPeriod: { from: MONTH_START, to: MONTH_END },
+          periodicity: PERIODICITY,
+        }]),
+      };
+      const operation = new QuerySqlOperation({
+        loader,
+        guard: new SqlGuardService(store.writer),
+        openReader: () => store.openReader(),
+      });
+      const answer = await operation.execute({ sql: MONTH_SQL.replace(PETR4_ASSET_ID, UNKNOWN_ASSET_ID) });
+      store.close();
+      rmSync(directory, { recursive: true, force: true });
+      expect(answer.message).toContain(`asset_id '${UNKNOWN_ASSET_ID}' is not a known asset_id.`);
+      expect(answer.message).not.toContain("Reference period loaded");
+    });
+
+    it("says the period loaded for an asset that has only its filings in the store, with no hint (regression of G1)", async () => {
+      const directory = mkdtempSync(TEMP_PREFIX);
+      vi.spyOn(process.stderr, "write").mockReturnValue(true);
+      const store = await StoreService.open(
+        { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_DIR: directory, INVESTMENT_MCP_CACHE_TTL_SECONDS: 60 },
+        () => START_MS,
+      );
+      await store.writer.run(`INSERT INTO asset_filings (filing_id, asset_id, document_type) VALUES ('fre-petr', '${PETR4_ASSET_ID}', 'fre')`);
+      const loader = {
+        ensure: () => Promise.resolve([{
+          market: BR_MARKET,
+          ticker: PETR4_TICKER,
+          category: "statements" as const,
+          status: "loaded" as const,
+          isFallback: false,
+          rowsWritten: 0,
+          requestedPeriod: { from: MONTH_START, to: MONTH_END },
+          periodicity: PERIODICITY,
+        }]),
+      };
+      const operation = new QuerySqlOperation({
+        loader,
+        guard: new SqlGuardService(store.writer),
+        openReader: () => store.openReader(),
+      });
+      const answer = await operation.execute({ sql: MONTH_SQL });
+      store.close();
+      rmSync(directory, { recursive: true, force: true });
+      expect(answer.message).not.toContain(NOT_KNOWN_HINT);
       expect(answer.message).toContain(`Reference period loaded: ${MONTH_START} to ${MONTH_END}.`);
     });
   });
@@ -398,8 +535,108 @@ describe("QuerySqlOperation.execute()", () => {
     });
   });
 
-  describe("for a metric name the catalog does not know", () => {
-    it("names the unknown metric and the metrics of its group", async () => {
+  describe("for a fundamental read from the cache after a fallback load (J1)", () => {
+    const CACHED_SQL_WITH_UNIT = "SELECT value, unit FROM asset_metrics WHERE asset_id = 'BR:stock:PETR4' AND metric = 'fundamental.margemliquida'";
+    const CACHED_SQL_NO_UNIT = "SELECT value FROM asset_metrics WHERE asset_id = 'BR:stock:PETR4' AND metric = 'fundamental.margemliquida'";
+    const readWithStore = async (
+      insertUnit: string,
+      sql: string,
+    ): Promise<{ message: string }> => {
+      const directory = mkdtempSync(TEMP_PREFIX);
+      vi.spyOn(process.stderr, "write").mockReturnValue(true);
+      const store = await StoreService.open(
+        { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_DIR: directory, INVESTMENT_MCP_CACHE_TTL_SECONDS: 60 },
+        () => START_MS,
+      );
+      await store.writer.run(`INSERT INTO asset_metrics (asset_id, metric, reference_time_start, reference_time_end, value, unit) VALUES ('BR:stock:PETR4', 'fundamental.margemliquida', DATE '2024-01-01', DATE '2024-12-31', 0.3, '${insertUnit}')`);
+      const operation = new QuerySqlOperation({
+        loader: { ensure: () => Promise.resolve([]) },
+        guard: new SqlGuardService(store.writer),
+        openReader: () => store.openReader(),
+      });
+      const answer = await operation.execute({ sql });
+      store.close();
+      rmSync(directory, { recursive: true, force: true });
+      return { message: answer.message };
+    };
+
+    it("adds the provisional note when the cached row is selected with its unit and no load ran in this call", async () => {
+      const { message } = await readWithStore(DERIVED_FROM_CVM_UNIT, CACHED_SQL_WITH_UNIT);
+
+      expect(message).toContain("Some fundamental.* rows in this answer were computed from the CVM statements");
+      expect(message).toContain(PROVISIONAL_FALLBACK_NOTE);
+    });
+
+    it("adds the provisional note when the query does not select unit, through the asset and metric its filters name", async () => {
+      const { message } = await readWithStore(DERIVED_FROM_CVM_UNIT, CACHED_SQL_NO_UNIT);
+
+      expect(message).toContain(PROVISIONAL_FALLBACK_NOTE);
+    });
+
+    it("gives no provisional note when the rows are published values, not derived_from_cvm", async () => {
+      const { message } = await readWithStore("as_published", CACHED_SQL_WITH_UNIT);
+
+      expect(message).not.toContain(PROVISIONAL_FALLBACK_NOTE);
+      expect(message).not.toContain("derived_from_cvm");
+    });
+  });
+
+  describe("for a metric name that is not a known key", () => {
+    it("names the unknown metric, the stored names close to it and the form to write", async () => {
+      const directory = mkdtempSync(TEMP_PREFIX);
+      vi.spyOn(process.stderr, "write").mockReturnValue(true);
+      const store = await StoreService.open(
+        { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_DIR: directory, INVESTMENT_MCP_CACHE_TTL_SECONDS: 60 },
+        () => START_MS,
+      );
+      await store.writer.run("INSERT INTO asset_metrics (asset_id, metric, reference_time_start, reference_time_end, value, unit) VALUES ('BR:stock:PETR4', 'fundamental.margemliquida', DATE '2024-01-01', DATE '2024-12-31', 0.1, 'as_published')");
+      const operation = new QuerySqlOperation({
+        loader: { ensure: () => Promise.resolve([]) },
+        guard: new SqlGuardService(store.writer),
+        openReader: () => store.openReader(),
+      });
+      const answer = await operation.execute({ sql: "SELECT value FROM asset_metrics WHERE asset_id = 'BR:stock:PETR4' AND metric = 'fundamental.margem_liquida'" });
+      store.close();
+      rmSync(directory, { recursive: true, force: true });
+      expect(answer.message).toContain("0 rows.");
+      expect(answer.message).toContain("metric 'fundamental.margem_liquida' is not a known metric. The closest names are fundamental.margemliquida, ");
+      expect(answer.message).toContain("A metric is group.name");
+      expect(answer.message).toContain("call get_guide with topic \"metrics\".");
+    });
+
+    it("says when a fundamental came from the CVM statements, because StatusInvest did not answer (ADR 0055)", async () => {
+      const directory = mkdtempSync(TEMP_PREFIX);
+      vi.spyOn(process.stderr, "write").mockReturnValue(true);
+      const store = await StoreService.open(
+        { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_DIR: directory, INVESTMENT_MCP_CACHE_TTL_SECONDS: 60 },
+        () => START_MS,
+      );
+      const operation = new QuerySqlOperation({
+        loader: {
+          ensure: () => Promise.resolve([{
+            category: "fundamentals",
+            market: "BR",
+            ticker: "PETR4",
+            status: "loaded",
+            isFallback: false,
+            isDerivedFromCvm: true,
+            rowsWritten: 1,
+            outsidePeriod: 0,
+          }]),
+        },
+        guard: new SqlGuardService(store.writer),
+        openReader: () => store.openReader(),
+      });
+      const answer = await operation.execute({ sql: "SELECT value, unit FROM asset_metrics WHERE asset_id = 'BR:stock:PETR4' AND metric = 'fundamental.margemliquida'" });
+      store.close();
+      rmSync(directory, { recursive: true, force: true });
+      expect(answer.message).toContain("Some fundamental.* rows were computed from the CVM statements, because StatusInvest did not answer");
+      expect(answer.message).toContain(PROVISIONAL_FALLBACK_NOTE);
+      expect(answer.message).toContain("These rows are provisional: when StatusInvest answers for the asset, its published values replace them.");
+      expect(answer.structuredResult).toMatchObject({ loaded: [expect.objectContaining({ isDerivedFromCvm: true })] });
+    });
+
+    it("explains an empty derived metric from its statement lines (issue #76)", async () => {
       const directory = mkdtempSync(TEMP_PREFIX);
       vi.spyOn(process.stderr, "write").mockReturnValue(true);
       const store = await StoreService.open(
@@ -411,13 +648,33 @@ describe("QuerySqlOperation.execute()", () => {
         guard: new SqlGuardService(store.writer),
         openReader: () => store.openReader(),
       });
-      const answer = await operation.execute({ sql: "SELECT value FROM asset_metrics WHERE asset_id = 'BR:fii:KNRI11' AND metric = 'fii.dividend_yield'" });
-      const known = await operation.execute({ sql: "SELECT value FROM asset_metrics WHERE asset_id = 'BR:fii:KNRI11' AND metric = 'fii.net_worth'" });
+      const answer = await operation.execute({ sql: "SELECT value FROM asset_metrics WHERE asset_id = 'BR:stock:PETR4' AND metric = 'derived.margem_liquida'" });
       store.close();
       rmSync(directory, { recursive: true, force: true });
-      expect(answer.message).toContain("Metric fii.dividend_yield is not known");
-      expect(answer.message).toContain("fii.net_worth");
-      expect(known.message).not.toContain("is not known");
+      expect(answer.message).toContain("0 rows.");
+      expect(answer.message).toContain("metric 'derived.margem_liquida' is no longer computed. Use fundamental.margemliquida instead");
+    });
+
+    it("gives no hint for a name that the store holds", async () => {
+      const directory = mkdtempSync(TEMP_PREFIX);
+      vi.spyOn(process.stderr, "write").mockReturnValue(true);
+      const store = await StoreService.open(
+        { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_DIR: directory, INVESTMENT_MCP_CACHE_TTL_SECONDS: 60 },
+        () => START_MS,
+      );
+      await store.writer.run("INSERT INTO asset_metrics (asset_id, metric, reference_time_start, reference_time_end, value, unit) VALUES ('BR:stock:PETR4', 'fundamental.margemliquida', DATE '2024-01-01', DATE '2024-12-31', 0.1, 'as_published')");
+      const operation = new QuerySqlOperation({
+        loader: { ensure: () => Promise.resolve([]) },
+        guard: new SqlGuardService(store.writer),
+        openReader: () => store.openReader(),
+      });
+      const known = await operation.execute({ sql: "SELECT value FROM asset_metrics WHERE asset_id = 'BR:stock:PETR4' AND metric = 'fundamental.margemliquida'" });
+      const fii = await operation.execute({ sql: "SELECT value FROM asset_metrics WHERE asset_id = 'BR:fii:KNRI11' AND metric = 'fii.net_worth'" });
+      store.close();
+      rmSync(directory, { recursive: true, force: true });
+      expect(known.message).toContain("1 rows.");
+      expect(known.message).not.toContain("is not a known");
+      expect(fii.message).not.toContain("is not a known metric");
     });
   });
 
@@ -440,8 +697,9 @@ describe("QuerySqlOperation.execute()", () => {
       () => START_MS,
     );
     const requirement = { table: "asset_quotes" as const, category: "quotes" as const, market: BR_MARKET, ticker: PETR4_TICKER, assetType: STOCK };
+    const acceptedWithRequirement = { isAccepted: true as const, requirements: [requirement], filters: [] };
     const operation = new QuerySqlOperation({
-      guard: { checkSql: () => Promise.resolve({ isAccepted: true as const, requirements: [requirement] }) },
+      guard: { checkSql: () => Promise.resolve(acceptedWithRequirement) },
       loader: { ensure: () => new Promise<LoadedEntry[]>(() => undefined) },
       openReader: () => store.openReader(),
       backgroundAfterMs: 5,
@@ -460,6 +718,48 @@ describe("QuerySqlOperation.execute()", () => {
     expect(result.structuredResult?.retryAfterSeconds).toBe(5);
   });
 
+  it("gives no asset_id hint while the load of the query is still pending, since the load may not have written the asset yet", async () => {
+    const directory = mkdtempSync(TEMP_PREFIX);
+    vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    const store = await StoreService.open(
+      { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_DIR: directory, INVESTMENT_MCP_CACHE_TTL_SECONDS: 60 },
+      () => START_MS,
+    );
+    const operation = new QuerySqlOperation({
+      guard: { checkSql: () => Promise.resolve({ isAccepted: true, requirements: [], filters: [{ column: "asset_id", values: [PETR4_ASSET_ID] }] }) },
+      loader: { ensure: () => new Promise<LoadedEntry[]>(() => undefined) },
+      openReader: () => store.openReader(),
+      backgroundAfterMs: 5,
+    });
+
+    const result = await operation.execute({ sql: PETR4_SQL });
+    store.close();
+    rmSync(directory, { recursive: true, force: true });
+
+    expect(result.message).not.toContain(NOT_KNOWN_HINT);
+  });
+
+  it("gives the asset_id hint once the load has settled and the asset is still missing", async () => {
+    const directory = mkdtempSync(TEMP_PREFIX);
+    vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    const store = await StoreService.open(
+      { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_DIR: directory, INVESTMENT_MCP_CACHE_TTL_SECONDS: 60 },
+      () => START_MS,
+    );
+    const operation = new QuerySqlOperation({
+      guard: { checkSql: () => Promise.resolve({ isAccepted: true, requirements: [], filters: [{ column: "asset_id", values: [PETR4_ASSET_ID] }] }) },
+      loader: { ensure: () => Promise.resolve([]) },
+      openReader: () => store.openReader(),
+      backgroundAfterMs: 1000,
+    });
+
+    const result = await operation.execute({ sql: PETR4_SQL });
+    store.close();
+    rmSync(directory, { recursive: true, force: true });
+
+    expect(result.message).toContain(NOT_KNOWN_HINT);
+  });
+
   it("carries neither loadingId nor retryAfterSeconds when no load is running (AC4)", async () => {
     const directory = mkdtempSync(TEMP_PREFIX);
     vi.spyOn(process.stderr, "write").mockReturnValue(true);
@@ -468,8 +768,9 @@ describe("QuerySqlOperation.execute()", () => {
       () => START_MS,
     );
     const requirement = { table: "asset_quotes" as const, category: "quotes" as const, market: BR_MARKET, ticker: PETR4_TICKER, assetType: STOCK };
+    const acceptedWithRequirement = { isAccepted: true as const, requirements: [requirement], filters: [] };
     const operation = new QuerySqlOperation({
-      guard: { checkSql: () => Promise.resolve({ isAccepted: true as const, requirements: [requirement] }) },
+      guard: { checkSql: () => Promise.resolve(acceptedWithRequirement) },
       loader: { ensure: () => Promise.resolve([]) },
       openReader: () => store.openReader(),
     });

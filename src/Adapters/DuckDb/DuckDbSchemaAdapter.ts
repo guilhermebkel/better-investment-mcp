@@ -6,6 +6,31 @@ const REFERENCE_COLUMNS = "reference_time_start DATE NOT NULL, reference_time_en
 export class DuckDbSchemaAdapter {
   static readonly VERSION = 14;
 
+  // Why: the views are replaced on every open of a usable cache, so a changed definition reaches a cache of the same version with no version bump and no data removed (ADR 0051).
+  static readonly VIEW_STATEMENTS: readonly string[] = [
+    [
+      "CREATE OR REPLACE VIEW asset_coverage AS",
+      "WITH latest_run AS (",
+      "  SELECT category, asset_id, expires_at,",
+      "    row_number() OVER (PARTITION BY category, asset_id ORDER BY finished_at DESC) AS run_rank",
+      "  FROM load_runs WHERE error IS NULL AND finished_at IS NOT NULL",
+      "), period_span AS (",
+      // Why: a metric is named by its group, and the group names the category the loader fills it under (the same map as the SQL guard).
+      "  SELECT 'quotes' AS category, asset_id, min(reference_time_start) AS first_date, max(reference_time_end) AS last_date FROM asset_quotes GROUP BY asset_id",
+      "  UNION ALL SELECT 'dividends', asset_id, min(ex_time), max(ex_time) FROM asset_dividends GROUP BY asset_id",
+      "  UNION ALL SELECT 'expectations', asset_id, min(reference_time_start), max(reference_time_end) FROM asset_expectations GROUP BY asset_id",
+      "  UNION ALL SELECT 'filings', asset_id, min(reference_time_start), max(reference_time_end) FROM asset_filings GROUP BY asset_id",
+      "  UNION ALL SELECT 'proceedings', asset_id, min(opened_time), max(opened_time) FROM asset_proceedings GROUP BY asset_id",
+      "  UNION ALL SELECT 'complaints', asset_id, min(reference_time_start), max(reference_time_start) FROM asset_complaints GROUP BY asset_id",
+      "  UNION ALL SELECT 'news', asset_id, CAST(min(published_time) AS DATE), CAST(max(published_time) AS DATE) FROM asset_news GROUP BY asset_id",
+      "  UNION ALL SELECT 'sanctions', asset_id, min(reference_time_start), max(reference_time_end) FROM asset_sanctions GROUP BY asset_id",
+      "  UNION ALL SELECT CASE split_part(metric, '.', 1) WHEN 'statement' THEN 'statements' WHEN 'derived' THEN 'statements' WHEN 'fundamental' THEN 'fundamentals' WHEN 'fii' THEN 'fund_data' WHEN 'fund' THEN 'fund' WHEN 'macro' THEN 'macro' WHEN 'treasury' THEN 'treasury' WHEN 'fx' THEN 'fx' WHEN 'sector' THEN 'sector' WHEN 'index' THEN 'index_membership' WHEN 'banking' THEN 'banking' END, asset_id, min(reference_time_start), max(reference_time_end) FROM asset_metrics GROUP BY 1, 2",
+      ")",
+      "SELECT latest_run.asset_id, latest_run.category, period_span.first_date, period_span.last_date, latest_run.expires_at",
+      "FROM latest_run LEFT JOIN period_span USING (category, asset_id) WHERE latest_run.run_rank = 1;",
+    ].join("\n"),
+  ];
+
   static readonly STATEMENTS: readonly string[] = [
     "CREATE TABLE schema_version (version INTEGER NOT NULL);",
     `INSERT INTO schema_version (version) VALUES (${DuckDbSchemaAdapter.VERSION});`,
@@ -26,28 +51,12 @@ export class DuckDbSchemaAdapter {
     `CREATE TABLE asset_filing_chunks (filing_id VARCHAR NOT NULL, ${ASSET_ID_COLUMN}, document_type VARCHAR NOT NULL, section VARCHAR, item VARCHAR, page INTEGER, seq INTEGER NOT NULL, text VARCHAR NOT NULL, PRIMARY KEY (filing_id, seq));`,
     "CREATE TABLE load_runs (run_id VARCHAR PRIMARY KEY, category VARCHAR NOT NULL, asset_id VARCHAR NOT NULL, source VARCHAR NOT NULL, started_at TIMESTAMPTZ NOT NULL, finished_at TIMESTAMPTZ, expires_at TIMESTAMPTZ, rows_read BIGINT, error VARCHAR, filing_id VARCHAR, reference_time_start DATE, reference_time_end DATE);",
     "CREATE TABLE load_files (url VARCHAR NOT NULL, dataset VARCHAR NOT NULL, reference_year INTEGER NOT NULL, sha256 VARCHAR NOT NULL, size_bytes BIGINT NOT NULL, fetched_at TIMESTAMPTZ NOT NULL, is_current BOOLEAN NOT NULL, PRIMARY KEY (url, sha256));",
-    [
-      "CREATE VIEW asset_coverage AS",
-      "WITH latest_run AS (",
-      "  SELECT category, asset_id, expires_at,",
-      "    row_number() OVER (PARTITION BY category, asset_id ORDER BY finished_at DESC) AS run_rank",
-      "  FROM load_runs WHERE error IS NULL AND finished_at IS NOT NULL",
-      "), period_span AS (",
-      // Why: a metric is named by its group, and the group names the category the loader fills it under (the same map as the SQL guard).
-      "  SELECT 'quotes' AS category, asset_id, min(reference_time_start) AS first_date, max(reference_time_end) AS last_date FROM asset_quotes GROUP BY asset_id",
-      "  UNION ALL SELECT 'dividends', asset_id, min(ex_time), max(ex_time) FROM asset_dividends GROUP BY asset_id",
-      "  UNION ALL SELECT 'expectations', asset_id, min(reference_time_start), max(reference_time_end) FROM asset_expectations GROUP BY asset_id",
-      "  UNION ALL SELECT 'filings', asset_id, min(reference_time_start), max(reference_time_end) FROM asset_filings GROUP BY asset_id",
-      "  UNION ALL SELECT 'proceedings', asset_id, min(opened_time), max(opened_time) FROM asset_proceedings GROUP BY asset_id",
-      "  UNION ALL SELECT 'complaints', asset_id, min(reference_time_start), max(reference_time_start) FROM asset_complaints GROUP BY asset_id",
-      "  UNION ALL SELECT 'news', asset_id, CAST(min(published_time) AS DATE), CAST(max(published_time) AS DATE) FROM asset_news GROUP BY asset_id",
-      "  UNION ALL SELECT 'sanctions', asset_id, min(reference_time_start), max(reference_time_end) FROM asset_sanctions GROUP BY asset_id",
-      "  UNION ALL SELECT CASE split_part(metric, '.', 1) WHEN 'statement' THEN 'statements' WHEN 'fundamental' THEN 'fundamentals' WHEN 'fii' THEN 'fund_data' WHEN 'fund' THEN 'fund' WHEN 'macro' THEN 'macro' WHEN 'treasury' THEN 'treasury' WHEN 'fx' THEN 'fx' WHEN 'sector' THEN 'sector' WHEN 'index' THEN 'index_membership' WHEN 'banking' THEN 'banking' END, asset_id, min(reference_time_start), max(reference_time_end) FROM asset_metrics GROUP BY 1, 2",
-      ")",
-      "SELECT latest_run.asset_id, latest_run.category, period_span.first_date, period_span.last_date, latest_run.expires_at",
-      "FROM latest_run LEFT JOIN period_span USING (category, asset_id) WHERE latest_run.run_rank = 1;",
-    ].join("\n"),
+    ...DuckDbSchemaAdapter.VIEW_STATEMENTS,
   ];
+
+  static async refreshViews(writer: DatabasePort): Promise<void> {
+    await writer.run(DuckDbSchemaAdapter.VIEW_STATEMENTS.join("\n"));
+  }
 
   static async createSchema(writer: DatabasePort): Promise<void> {
     await writer.run(`BEGIN TRANSACTION; ${DuckDbSchemaAdapter.STATEMENTS.join("\n")} COMMIT;`);

@@ -20,7 +20,11 @@ The PETR4 case is the worst: a filter on `2.4` returned item 6.5 with no warning
 
 ## The rule
 
-The item number is read from the element that holds the item's PDF, inside its section tag, through the table in `src/Services/FormReferenceService.ts` (`SECTION_TO_ELEMENT_TO_ITEM`). The number is written as CVM writes it (`1.4`, `8.20`). A PDF directly under its section tag, or an element that is not in the table, has no number: the item is NULL, the text is still stored, and the load does not fail. The item number never comes from the file name.
+The item number is read from the element that holds the item's PDF, inside its section tag, through the table in `src/Services/FormReferenceService.ts` (`SECTION_TO_ELEMENT_TO_ITEM`). The number is written as CVM writes it (`1.4`, `8.20`). An element that is not in the table has no number: the item is NULL, the text is still stored, and the load does not fail. The item number never comes from the file name, except for the one case in the amendment below.
+
+## Amendment (2026-12-08, issue #76)
+
+Superseded by ADR 0052. The item of a PDF without an element of its own is read from its label when the label starts with an item number, and from the first line of the PDF otherwise; each number is checked against the catalog of annex C and against its tag. The rule that accepted only the labels 4.1 to 4.7 under FatoresRisco is gone.
 
 The FRE XML is the one whose root is `XmlFormularioReferencia`. A real zip also holds `FormularioCadastral.xml`, and the server does not take the first XML of the zip.
 
@@ -28,10 +32,10 @@ The chunks carry the number in a new column `item` (`asset_filing_chunks`, schem
 
 ## The table and its sources
 
-The table lists the element of each item for the 13 section tags. Its rows were read from the XMLs of the five forms above. The rows of 13.1 (`DeclaracaoDiretorPresidenteRelacoes`, `DeclaracaoDiretorPresidente`, `DeclaracaoDiretorRelacoes`) and of 13.2 (the three elements ending in `132`) were inferred from the element names: the five forms did not show them with a filled label, so they are **to be checked** against CVM's reference form layout (CVM Resolution 80, annex C) or another real form. Until that check, a load of those elements is recorded as inferred in this ADR and the table comment.
+The table lists the element of each item for the 13 section tags. Its rows were read from the XMLs of the five forms above. The rows of 13.1 (`DeclaracaoDiretorPresidenteRelacoes`, `DeclaracaoDiretorPresidente`, `DeclaracaoDiretorRelacoes`) and of 13.2 (the three elements ending in `132`) were inferred from the element names; ADR 0052 checks that items 13.1 and 13.2 exist in annex C of Resolution CVM 80, but not which element holds each one. That element check is still open.
 
 ## Consequences
 
-- The four inferred rows are the only numbers not checked against a label. A wrong row here gives a wrong number with no warning, so the check is the next step for this ADR.
+- The element rows of 13.1 and 13.2 are the only numbers not checked against a label or a real form. A wrong row here gives a wrong number with no warning; the check is open (ADR 0052).
 - The guides teach `item = '<number>'`, not `split_part` on `section`. `item` is never a prefix match: `item LIKE '8.1%'` also matches 8.10 to 8.19.
 - Filings loaded before schema version 13 are replaced by the next load, as for any schema change.

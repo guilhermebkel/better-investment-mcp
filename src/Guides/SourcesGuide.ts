@@ -1,3 +1,5 @@
+import { PROVISIONAL_FALLBACK_NOTE } from "@/Services/DerivedMetricService.ts";
+
 export const SOURCES_GUIDE = `# Sources guide
 
 Each answer says what was loaded, with its period and the error if any.
@@ -6,7 +8,7 @@ Each answer says what was loaded, with its period and the error if any.
 
 - Quotes: Yahoo Finance through yfinance, for BR and US tickers. For a BR ticker that yfinance fails on, B3's daily file (COTAHIST) is the fallback; it has no adjusted close. Yahoo is unofficial, for personal use, with no service guarantee.
 - Dividends and splits: Yahoo Finance through yfinance, for BR and US tickers.
-- Fundamentals: StatusInvest. A plain request may get a 403, then a local browser may read it (ADR 0048); a blocked load says so and writes nothing.
+- Fundamentals: StatusInvest. A plain request may get a 403, then a local browser may read it, if one is set up; a blocked load says so and writes nothing. When StatusInvest does not answer for a stock, the CVM statements compute the names they can, with unit derived_from_cvm (see Known gaps). ${PROVISIONAL_FALLBACK_NOTE} Read the unit before you compare a value with an as_published one.
 - Statements, company filings, fund files and FRE, VLMO, CGVN: CVM open data.
 - Sustainability reports: the CVM filings whose category is "Relatório de Sustentabilidade", "Relato Integrado" or the ISSB sustainability report. Coverage is partial: a company that CVM does not file in those categories has none here, and the company needs a CNPJ.
 - Investor relations content: the CVM filings in the categories "Calendário de Eventos Corporativos", "Fato Relevante", and "Comunicado ao Mercado" with the category type "Apresentações a analistas/agentes do mercado" or "Esclarecimentos sobre questionamentos da CVM/B3". Filter asset_filings by category_type to tell them apart.
@@ -21,14 +23,28 @@ Each answer says what was loaded, with its period and the error if any.
 - Analyst consensus (price targets, recommendations, earnings estimates): not available. No free official source publishes it, and Yahoo's terms allow personal use only. The BCB Focus survey covers macro expectations, not companies.
 - Margins against international peers: not available, because the server has no foreign company data.
 - Macro series and PTAX exchange rates: BCB open data. Market expectations (Focus): BCB open data.
-- Treasury bonds: Tesouro Transparente, one bond per asset_id (family and maturity, for example SELIC_2029-03-01).
+- Treasury bonds: Tesouro Transparente, one bond per asset_id (family and maturity, for example TESOURO_SELIC_2029-03-01).
+
+## When a fundamental load fails
+
+The message names StatusInvest and, when it fell back, the CVM statements, each with its class. Read both causes, then run the query again after the failure window.
+
+## Known gaps
+
+Each gap says what to do about it.
+
+- A renamed or merged ticker has no link to its successor, and its history does not continue into the new ticker. Query the old ticker and the new one as two assets, and say in the answer that the series are separate.
+- A paper FII (one that holds CRIs) has no table of CRIs or issuers. Search its management report for the portfolio text: a search_chunks query inside query_sql with document_type 'management_report' (topic search).
+- EBITDA is not derived: depreciation is in the cash flow statement, which the server does not load. Use EBIT (statement.dre_con.3_05), or fundamental.dividaliquida_ebit for net debt over EBIT, and say that EBITDA is missing.
+- Banks and insurers get no derived.* rows, because they file other account codes. Use fundamental.* and read the statement lines of their own codes.
+- A fundamental computed from the CVM statements covers only the names of topic metrics: no EBITDA, enterprise value, P/E, asset turnover or anything that needs a price. Read StatusInvest's value when it is there.
 
 ## Analysis themes in the filings
 
-The filing items for each theme, the quality flags and the units are in get_guide topic "analysis".
+The filing items for each theme, the quality flags and the units are in topic analysis.
 
 ## See also
 
 - sql: the tables and the filter rule.
-- limits: what the server keeps and for how long.
+- limits: what the server keeps, the loads and their failures.
 `;

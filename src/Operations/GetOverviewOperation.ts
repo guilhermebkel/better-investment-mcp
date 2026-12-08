@@ -10,7 +10,7 @@ export class GetOverviewOperation implements OperationPort<GetOverviewInput> {
   static readonly TABLE_LINES = GetOverviewOperation.buildTableLines();
 
   readonly name = GetOverviewOperation.NAME;
-  readonly description = "Read-only. Describes the server and its usage notice. Call it first to see what the server does. It takes no input and returns a short text.";
+  readonly description = "Read-only. Describes the server and its usage notice: what it has, its tables, and what is loaded now. It takes no input and returns a short text. For the tables, the metrics and the examples, use get_guide.";
   readonly annotations: OperationAnnotations = {
     readOnlyHint: true,
     idempotentHint: true,

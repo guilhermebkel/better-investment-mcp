@@ -659,7 +659,7 @@ footer { padding-block: 48px 56px; color: var(--text-3); font-size: var(--fs-sm)
         <div class="bar" aria-hidden="true"><i class="load">loads</i><i class="bg">keeps loading in background</i><i class="sel">select</i></div></div>
       <div class="timing__row"><span class="timing__lab">Next query, cache fresh</span>
         <div class="bar" aria-hidden="true"><i class="sel" style="flex:none;width:72px">select</i></div></div>
-      <small>Not to scale. A load waits <span class="num">5</span> seconds by default (<code>INVESTMENT_MCP_BACKGROUND_AFTER_SECONDS</code>), then answers with what is stored plus a load id.</small>
+      <small>Not to scale. A load waits <span class="num">10</span> seconds by default (<code>INVESTMENT_MCP_BACKGROUND_AFTER_SECONDS</code>), then answers with what is stored plus a load id.</small>
     </div>
   </div>
 </section>
@@ -693,10 +693,10 @@ footer { padding-block: 48px 56px; color: var(--text-3); font-size: var(--fs-sm)
       <p class="lede">Nothing in the server changes anything outside its own cache file, except one notice: `notify_load_finish` sends a POST to an https address you give when a background load finishes (ADR 0028). That rule lives in code with a test, not in a prompt.</p>
     </div>
     <div class="tools" data-reveal data-delay="80">
-      <div class="tool"><code>get_overview</code><p>The server's usage notice, the tables, and what is loaded now. Call it first.</p></div>
-      <div class="tool"><code>get_guide</code><p>A short guide for one topic of <code>query_sql</code>: sql, search, sources or limits.</p></div>
+      <div class="tool"><code>get_overview</code><p>The server's usage notice, the tables, and what is loaded now.</p></div>
+      <div class="tool"><code>get_guide</code><p>The text of one guide for <code>query_sql</code>: the tables and their filters, the metrics, examples, refusals, sources and limits.</p></div>
       <div class="tool tool--main"><code>query_sql</code><p>One <code>SELECT</code> over the data tables, with the filter rule enforced by the SQL guard.</p></div>
-      <div class="tools__foot"><span>tools/list &rarr; <span class="num">3</span> tools</span><span>no write tool exists</span></div>
+      <div class="tools__foot"><span>tools/list &rarr; <span class="num">4</span> tools</span><span>no write tool exists</span></div>
     </div>
   </div>
 </section>
@@ -753,7 +753,7 @@ footer { padding-block: 48px 56px; color: var(--text-3); font-size: var(--fs-sm)
           <tbody>
             <tr><td><code>INVESTMENT_MCP_CACHE_DIR</code></td><td><code>system temp dir</code></td></tr>
             <tr><td><code>INVESTMENT_MCP_CACHE_TTL_SECONDS</code></td><td><code class="num">86400</code></td></tr>
-            <tr><td><code>INVESTMENT_MCP_BACKGROUND_AFTER_SECONDS</code></td><td><code class="num">5</code></td></tr>
+            <tr><td><code>INVESTMENT_MCP_BACKGROUND_AFTER_SECONDS</code></td><td><code class="num">10</code></td></tr>
             <tr><td><code>INVESTMENT_MCP_TRANSPORT</code></td><td><code>stdio</code></td></tr>
             <tr><td><code>INVESTMENT_MCP_HTTP_PORT</code></td><td><code class="num">3100</code></td></tr>
             <tr><td><code>INVESTMENT_MCP_QUOTES_PROVIDER</code></td><td><code>BR:yfinance&gt;b3</code></td></tr>

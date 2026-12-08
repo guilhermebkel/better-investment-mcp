@@ -10,6 +10,7 @@ import { StoreService } from "@/Services/StoreService.ts";
 const TEMP_PREFIX = join(tmpdir(), "store-service-test-");
 const START_MS = Date.parse("2026-11-08T12:00:00Z");
 const DATABASE_FILE = "investment-mcp-cache.duckdb";
+const PETR4_ID = "BR:stock:PETR4";
 
 describe("StoreService.open()", () => {
   let directory: string;
@@ -99,7 +100,7 @@ describe("StoreService.open()", () => {
   describe("when the file is current", () => {
     it("keeps the rows of the file across a restart", async () => {
       store = await StoreService.open(buildEnv());
-      await store.writer.run("INSERT INTO asset (asset_id, market, asset_type, code) VALUES ('BR:stock:PETR4', 'BR', 'stock', 'PETR4')");
+      await store.writer.run("INSERT INTO asset (asset_id, market, asset_type, code) VALUES ('" + PETR4_ID + "', 'BR', 'stock', 'PETR4')");
       store.close();
 
       store = await StoreService.open(buildEnv());
@@ -130,7 +131,7 @@ describe("StoreService.open()", () => {
       await store.writer.run(
         "INSERT INTO asset_quotes (asset_id, reference_time_start, reference_time_end, close) VALUES ('BR:stock:PETR4', DATE '2026-11-02', DATE '2026-11-02', 30.5), ('BR:stock:PETR4', DATE '2026-11-06', DATE '2026-11-06', 31.0)",
       );
-      const runId = await store.cache.startRun({ category: "quotes", assetId: "BR:stock:PETR4", source: "yahoo" });
+      const runId = await store.cache.startRun({ category: "quotes", assetId: PETR4_ID, source: "yahoo" });
       await store.cache.finishRun(runId, { rowsRead: 2 });
 
       const reader = await store.openReader();
@@ -146,6 +147,25 @@ describe("StoreService.open()", () => {
         lastDate: "2026-11-06",
         expiresAtMs: String(START_MS + 60_000),
       }]);
+    });
+  });
+
+  describe("when the file has the current version but an older view", () => {
+    it("replaces the view with the current definition and keeps the rows", async () => {
+      store = await StoreService.open(buildEnv());
+      await store.writer.run("INSERT INTO asset (asset_id, market, asset_type, code) VALUES ('BR:stock:PETR4', 'BR', 'stock', 'PETR4')");
+      store.close();
+      store = undefined;
+      const older = await DuckDbAdapter.openWriter(join(directory, DATABASE_FILE));
+      await older.run("CREATE OR REPLACE VIEW asset_coverage AS SELECT asset_id, category FROM load_runs");
+      older.close();
+
+      store = await StoreService.open(buildEnv());
+      const columns = await store.writer.readRows("SELECT column_name AS name FROM information_schema.columns WHERE table_name = 'asset_coverage'");
+      const assets = await store.writer.readRows("SELECT asset_id AS id FROM asset");
+
+      expect(columns.map((row) => row.name)).toContain("expires_at");
+      expect(assets.map((row) => row.id)).toStrictEqual([PETR4_ID]);
     });
   });
 });

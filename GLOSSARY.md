@@ -22,7 +22,7 @@ _Avoid_: class, category (category means a data category)
 A Brazilian real estate investment fund (fundo de investimento imobiliário) listed on B3.
 
 **Tool**:
-What the client sees: `get_overview`, `get_guide` or `query_sql`. A tool is exposed by one operation.
+What the client sees: `get_overview`, `get_guide`, `query_sql` or `notify_load_finish`. A tool is exposed by one operation.
 _Avoid_: endpoint, command
 
 **Operation**:
@@ -146,6 +146,15 @@ _Avoid_: forecast, projection
 
 ## CVM open data
 
+**Derived metric**:
+A value (`derived.<name>`, for example `derived.divida_liquida` or `derived.receita_cagr3`) that the server computes from the consolidated statement lines of a company, in the same load as those lines (ADR 0051, amended by ADR 0054). It is not a figure the company files. Margins and returns are not derived: StatusInvest's `fundamental.*` gives them, in percent.
+
+**Fallback fundamental**:
+A `fundamental.<indicator>` row that the server computes from the CVM statements, because StatusInvest did not answer for the stock. Its unit is `derived_from_cvm` and its scale is StatusInvest's (ADR 0055). The answer of `query_sql` says when one is in it.
+
+**Statement line**:
+One account of a CVM statement, stored as `statement.<statement>.<code>` (for example `statement.dre_con.3_01`, the revenue). A derived metric is computed from statement lines.
+
 **Reference period**:
 The period a row refers to: `period_end` for statements, `period` for FII monthly data, `reference_date` for filings. It is not the delivery date.
 _Avoid_: delivery date, filing date (`delivered_at` is the delivery date)
@@ -167,7 +176,7 @@ The source a field is taken from first. CVM for what it carries. Another source 
 _Avoid_: default, main
 
 **Background load**:
-A load that outlives the threshold of `query_sql` (`INVESTMENT_MCP_BACKGROUND_AFTER_SECONDS`, 5 seconds by default). The query answers with the rows already stored and a warning; the load goes on, and Running the query again shows its progress and, once it has finished, the complete rows. Rule in `docs/adr/0022-long-loads-continue-in-the-background.md`.
+A load that outlives the threshold of `query_sql` (`INVESTMENT_MCP_BACKGROUND_AFTER_SECONDS`, 10 seconds by default). The query answers with the rows already stored and a warning; the load goes on, and Running the query again shows its progress and, once it has finished, the complete rows. Rule in `docs/adr/0022-long-loads-continue-in-the-background.md`.
 _Avoid_: job, task
 
 **Load id**:

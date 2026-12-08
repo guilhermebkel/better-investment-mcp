@@ -12,3 +12,9 @@ export type FreSectionTag
     | "TransacoesPartesRelacionadas"
     | "CapitalSocialValoresMobiliarios"
     | "ResponsaveisFormulario";
+
+export type FreCatalogSection = {
+  number: number;
+  title: string;
+  items: readonly string[];
+};

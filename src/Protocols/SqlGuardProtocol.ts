@@ -19,6 +19,10 @@ export type DataTable
     | "asset_news"
     | "asset_sanctions";
 
+export type ReferenceTable = "asset_coverage" | "load_runs" | "load_files" | "pt_stopwords" | "schema_version";
+
+export type RefusedTable = "chunk_search";
+
 export type Requirement = {
   table: DataTable;
   category: CacheCategory;
@@ -33,6 +37,7 @@ export type Requirement = {
 export type GuardAccepted = {
   isAccepted: true;
   requirements: Requirement[];
+  filters: Constraint[];
 };
 
 export type GuardRefused = {
@@ -60,10 +65,12 @@ export type TableRef = {
   name: string;
 };
 
-export type SelectCheck = {
+export type RefCheck = {
   problems: string[];
   requirements: Requirement[];
 };
+
+export type SelectCheck = RefCheck & { filters: Constraint[] };
 
 export type FromReading = {
   refs: TableRef[];
@@ -114,6 +121,6 @@ export type CategoryReading = {
 
 export type CategoryReader = (readValues: (column: string) => string[] | undefined) => CategoryReading;
 
-export type MetricGroup = "statement" | "fundamental" | "fii" | "fund" | "macro" | "treasury" | "fx" | "sector" | "index" | "banking";
+export type MetricGroup = "statement" | "derived" | "fundamental" | "fii" | "fund" | "macro" | "treasury" | "fx" | "sector" | "index" | "banking";
 
 export type SearchMode = "text";

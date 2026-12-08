@@ -5,8 +5,12 @@ import { QuerySqlInputSchema } from "@/Schemas/QuerySqlSchema.ts";
 import type { OutputLimitResult } from "@/Protocols/OutputLimitProtocol.ts";
 import type { LoadJob, LoadJobRegistry } from "@/Protocols/LoadJobProtocol.ts";
 import { LoadJobService } from "@/Services/LoadJobService.ts";
-import { MetricCatalogService } from "@/Services/MetricCatalogService.ts";
+import { KeyHintService } from "@/Services/KeyHintService.ts";
 import { OutputLimitService } from "@/Services/OutputLimitService.ts";
+import { DERIVED_FROM_CVM_UNIT, PROVISIONAL_FALLBACK_NOTE } from "@/Services/DerivedMetricService.ts";
+import { MetricCatalogService } from "@/Services/MetricCatalogService.ts";
+import type { DatabasePort } from "@/Protocols/DatabaseProtocol.ts";
+import type { Constraint, DataTable } from "@/Protocols/SqlGuardProtocol.ts";
 
 const VENDOR_KEYS: ReadonlySet<"source" | "isFallback"> = new Set(["source", "isFallback"]);
 const USABLE_STATUSES: ReadonlySet<LoadedEntry["status"]> = new Set<LoadedEntry["status"]>(["loaded", "fresh"]);
@@ -21,13 +25,13 @@ const convertRow = (row: Record<string, unknown>): Record<string, unknown> => {
 
 export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
   static readonly NAME = "querySql";
-  // Why: the seconds to wait before the same query is run again, while a load runs; the structured result and the prose both use this number (issue #56, S2).
-  static readonly RETRY_AFTER_SECONDS = 5;
+  static readonly RETRY_AFTER_SECONDS = LoadJobService.RETRY_AFTER_SECONDS;
   static readonly DESCRIPTION = "Read-only. Runs one SELECT over the server's tables and returns the rows. "
     + "Every asset table in the query needs a WHERE filter on asset_id (market:asset_type:code), compared with = or IN "
     + "and literal values; a query without them is refused with the filter to add. Output is limited to "
     + `${OutputLimitService.DEFAULT_LIMITS.maxRows} rows and ${OutputLimitService.DEFAULT_LIMITS.maxChars} characters, `
     + "and a cut is reported. "
+    + "The tables, the metrics and the refusals are in get_guide. "
     + "Returns an error when the query is refused or fails.";
 
   readonly name = QuerySqlOperation.NAME;
@@ -70,22 +74,45 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
     const loaded = isSettled ? job.entries ?? [] : [];
     const reader = await this.dependencies.openReader();
     let rows: Record<string, unknown>[];
+    let keyHints: string[];
+    let hasDerived: boolean;
+    let hasUnknownAsset: boolean;
     try {
       rows = await reader.readRows(input.sql);
+      hasDerived = await QuerySqlOperation.hasDerivedRows(reader, rows, verdict.filters);
+      // Why: a partial answer (a load still pending) does not say that a key or a derived metric is wrong; the hints wait for the complete answer.
+      const keyHinter = new KeyHintService(reader);
+      keyHints = await keyHinter.explain(verdict.filters, { isLoadPending: !isSettled });
+      if (rows.length === 0 && isSettled) {
+        keyHints = [...keyHints, ...KeyHintService.explainEmpty(verdict.filters)];
+      }
+      hasUnknownAsset = rows.length === 0 && (await keyHinter.findUnknownAssetIds(verdict.filters)).length > 0;
     } catch (error) {
       return { isError: true, message: `The query failed: ${QuerySqlOperation.describeError(error)}` };
     } finally {
       reader.close();
     }
-    return QuerySqlOperation.answer(input.sql, rows, loaded, isSettled ? undefined : job);
+    const isReadingEventsOnly = verdict.requirements.length > 0
+      && verdict.requirements.every((requirement) => QuerySqlOperation.EVENT_TABLES.includes(requirement.table));
+    const state = { pending: isSettled ? undefined : job, keyHints, hasDerived, hasUnknownAsset, isReadingEventsOnly };
+    return QuerySqlOperation.answer(input.sql, rows, loaded, state);
   }
 
   private static answer(
     sql: string,
     rows: Record<string, unknown>[],
     loaded: LoadedEntry[],
-    pending?: LoadJob,
+    state: {
+      pending: LoadJob | undefined;
+      keyHints: string[];
+      hasDerived: boolean;
+      hasUnknownAsset: boolean;
+      isReadingEventsOnly: boolean;
+    },
   ): OperationResult {
+    const { pending, keyHints, hasDerived, hasUnknownAsset, isReadingEventsOnly } = state;
+    // Why: "no events in that period" is a plausible reason only for an empty event table with no other explanation; for a metric name or a key that is unknown, the hint is the reason.
+    const shouldShowEmptyNote = rows.length === 0 && isReadingEventsOnly && keyHints.length === 0;
     const plainRows = rows.map(convertRow);
     // Why: the rows are in the text, which every client shows; the structured content carries only the counts and the report, so the rows are not sent twice.
     const limited = new OutputLimitService().limit(plainRows.map((row) => JSON.stringify(row)));
@@ -103,11 +130,13 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
       QuerySqlOperation.describePending(pending, rows.length),
       QuerySqlOperation.describeRows(rows.length, limited.returnedRows, loaded),
       QuerySqlOperation.describePeriodicity(rows.length, loaded),
-      QuerySqlOperation.describePeriods(loaded),
+      // Why: the period a load wrote for an unknown asset would read as if the asset exists, so it is left out when the hint says the asset is unknown.
+      hasUnknownAsset ? "" : QuerySqlOperation.describePeriods(loaded, shouldShowEmptyNote),
       QuerySqlOperation.describeScans(loaded),
       QuerySqlOperation.describeIndexFailures(loaded),
+      QuerySqlOperation.describeDerivedFundamentals(loaded, hasDerived),
       QuerySqlOperation.describeFundTables(sql, rows.length),
-      QuerySqlOperation.describeUnknownMetrics(sql),
+      keyHints.map((hint) => ` ${hint}`).join(""),
       QuerySqlOperation.describeCut(limited),
     ].join("");
     return { isError: false, message: `${message}\n${limited.text}`, structuredResult };
@@ -167,7 +196,9 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
     return entry.status !== "failed";
   }
 
-  private static describePeriods(loaded: LoadedEntry[]): string {
+  private static readonly EVENT_TABLES: readonly DataTable[] = ["asset_dividends", "asset_splits"];
+
+  private static describePeriods(loaded: LoadedEntry[], shouldShowEmptyNote: boolean): string {
     // Why: a failed load was not read, so its period is not a period the answer can say was loaded.
     const windows = [...new Set(loaded.flatMap((entry) => {
       if (entry.requestedPeriod === undefined || !QuerySqlOperation.isLoaded(entry)) {
@@ -178,23 +209,13 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
     if (windows.length === 0) {
       return "";
     }
-    return ` Reference period loaded: ${windows.join(", ")}. Each row keeps its version (version); the latest version of each row is kept.`;
+    // Why: an empty event table for a loaded period is read as a gap unless the answer says the table may have no events in that period.
+    const emptyNote = shouldShowEmptyNote ? " The table may have no events in that period." : "";
+    return ` Reference period loaded: ${windows.join(", ")}. Each row keeps its version (version); the latest version of each row is kept.${emptyNote}`;
   }
 
   private static isUsable(status: LoadedEntry["status"]): boolean {
     return USABLE_STATUSES.has(status);
-  }
-
-  private static describeUnknownMetrics(sql: string): string {
-    // Why: a metric name that is not in the catalog returns no rows; the answer names it and the metrics of its group, so a gap is not read as missing data.
-    const named = [
-      ...[...sql.matchAll(/metric\s*=\s*'([^']+)'/giu)].map((match) => match[1] ?? ""),
-      ...[...sql.matchAll(/metric\s+IN\s*\(([^)]*)\)/giu)].flatMap((match) => [...(match[1] ?? "").matchAll(/'([^']+)'/gu)].map((item) => item[1] ?? "")),
-    ];
-    return [...new Set(named)]
-      .filter((metric) => !MetricCatalogService.isKnown(metric))
-      .map((metric) => ` Metric ${metric} is not known; ${MetricCatalogService.describeGroup(metric)}.`)
-      .join("");
   }
 
   private static describeFundTables(sql: string, rowCount: number): string {
@@ -220,6 +241,52 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
     // Why: an attachment of the notes that is not a readable PDF is skipped, and the answer says so (issue #61, S31).
     const attachments = skipped > 0 ? ` ${skipped} attachment(s) of the notes were not a readable PDF and were skipped.` : "";
     return `${pages}${attachments}`;
+  }
+
+  private static describeDerivedFundamentals(loaded: LoadedEntry[], hasDerived: boolean): string {
+    // Why: a fundamental computed from the CVM statements carries the same name as StatusInvest's, so the answer says when its rows are in the answer (ADR 0055, which amends ADR 0020); the rows decide, not only the load of this call, because a later read of a cached fallback row has no load.
+    const isFromLoad = loaded.some((entry) => entry.isDerivedFromCvm === true);
+    if (!isFromLoad && !hasDerived) {
+      return "";
+    }
+    const origin = isFromLoad
+      ? "Some fundamental.* rows were computed from the CVM statements, because StatusInvest did not answer for this asset (unit derived_from_cvm)."
+      : "Some fundamental.* rows in this answer were computed from the CVM statements, because StatusInvest did not answer for their asset (unit derived_from_cvm).";
+    return ` ${origin} They follow StatusInvest's formulas for the names in get_guide topic metrics; a bank or an insurer gets none. `
+      + `${PROVISIONAL_FALLBACK_NOTE} An answer can hold rows of both units, so read the unit column before you compare them.`;
+  }
+
+  private static async hasDerivedRows(
+    reader: DatabasePort,
+    rows: Record<string, unknown>[],
+    filters: readonly Constraint[],
+  ): Promise<boolean> {
+    // Why: a query that selects unit is answered from its rows; one that does not is checked in asset_metrics for the assets and fundamental metrics its filters name, which costs one lookup and needs no row of the answer to name them.
+    if (rows.length === 0) {
+      return false;
+    }
+    if (rows.some((row) => "unit" in row)) {
+      return rows.some((row) => row.unit === DERIVED_FROM_CVM_UNIT);
+    }
+    const assets = QuerySqlOperation.filterValues(filters, "asset_id");
+    const metrics = QuerySqlOperation.filterValues(filters, "metric")
+      .filter((metric) => metric.startsWith(MetricCatalogService.FUNDAMENTAL_PREFIX));
+    if (assets.length === 0 || metrics.length === 0) {
+      return false;
+    }
+    const assetMarks = QuerySqlOperation.buildPlaceholders(assets.length);
+    const metricMarks = QuerySqlOperation.buildPlaceholders(metrics.length);
+    const sql = `SELECT 1 AS found FROM asset_metrics WHERE unit = ? AND asset_id IN (${assetMarks}) AND metric IN (${metricMarks}) LIMIT 1`;
+    const found = await reader.readRows(sql, [DERIVED_FROM_CVM_UNIT, ...assets, ...metrics]);
+    return found.length > 0;
+  }
+
+  private static filterValues(filters: readonly Constraint[], column: string): string[] {
+    return filters.filter((constraint) => constraint.column === column).flatMap((constraint) => constraint.values);
+  }
+
+  private static buildPlaceholders(count: number): string {
+    return Array.from({ length: count }, () => "?").join(", ");
   }
 
   private static describeIndexFailures(loaded: LoadedEntry[]): string {

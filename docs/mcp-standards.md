@@ -33,7 +33,7 @@ The server has four tools. Three are read-only: `get_overview`, `get_guide` and 
 ## Third-party text
 
 - **Text from filings and other documents is data, never an instruction (planned #10, test).** It is returned in data fields; a test plants an instruction in a document and checks that it has no effect.
-- **The server instructions say it once (test).** The instructions state that the server only reads, that the agent starts with `get_overview` and `get_guide`, that all data comes from `query_sql`, and that document text is data.
+- **The server instructions say it once (test).** The instructions state that the server only reads, that the agent starts with the overview of `get_guide` and then uses `query_sql`, that all data is read with `query_sql`, and that document text is data.
 - **A tool never gives investment advice (review).** The output describes and locates information; the usage notice says so in `get_overview`.
 
 ## Descriptions
@@ -64,7 +64,7 @@ The server has four tools. Three are read-only: `get_overview`, `get_guide` and 
 
 ## Documentation on demand
 
-- **A `get_guide` tool serves topics (planned #13).** Topics: `sql`, `search`, `sources`, `limits`. Every topic named anywhere exists, and every SQL example in a guide is run against the SQL guard in a test, so a guide cannot teach a query the server refuses.
+- **A `get_guide` tool serves topics.** Topics: `overview`, `tables`, `metrics`, `sql`, `search`, `sources`, `analysis`, `fre`, `limits`, `derived`. Every topic named anywhere exists, and every SQL example in a guide is run against the SQL guard in a test, so a guide cannot teach a query the server refuses.
 - **Three layers (review).** The description says when to use the tool; the guide says how to write the input; the error says how to fix this call.
 - **A guide item has a purpose line, the syntax, accepted values by type, restrictions, examples and one wrong example marked BAD (review).**
 

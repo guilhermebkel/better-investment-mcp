@@ -1,6 +1,7 @@
 import { HTMLElement, parse } from "node-html-parser";
 import type { ExtractedDocument, ExtractedSegment, FormItem } from "@/Protocols/DocumentTextProtocol.ts";
 import type { FreSectionTag } from "@/Protocols/FreProtocol.ts";
+import { FreItemCatalogService } from "@/Services/FreItemCatalogService.ts";
 import { PdfTextService } from "@/Services/PdfTextService.ts";
 import { TextUtil } from "@/Utils/TextUtil.ts";
 import { ZipFileUtil } from "@/Utils/ZipFileUtil.ts";
@@ -14,7 +15,11 @@ const PDF_SUFFIX = /\.pdf$/iu;
 const DOCX_SUFFIX = /(?: docx|\.docx)+$/iu;
 const UNNAMED_ITEM = "documento";
 const FRE_ROOT = "<XmlFormularioReferencia";
-// Why: the item number is CVM's, not the company's: it is read from the element that holds each item PDF inside its section tag, through this table (issue #61, S11). The source of each row is the labels of the five forms measured on 2026-11-15 (ITUB4 and WEGE3 for 8.18 and 8.19); the rows of 13.1 and 13.2 are inferred from the element names and are to be checked against CVM's layout (ADR 0043).
+// Why: an item number starts a label or the first line of a PDF, optionally after the word "item" and with one lowercase letter glued to it (10.3d); the match stops before a digit or another letter, so 1.01 is read as 1.01 (not in the catalog), never as 1.0, and 10.3dd gives no item.
+const ITEM_PREFIX = /^(?:item\s+)?(\d{1,2}\.\d{1,2})[a-z]?(?![a-z\d])/u;
+const ITEM_TOKEN = /(?<!\d)\d{1,2}\.\d{1,2}(?!\d)/gu;
+const LINE_BREAK = /\r?\n/u;
+// Why: the item number is CVM's, not the company's: it is read first from the element that holds each item PDF inside its section tag, through this table (issue #61, S11; ADR 0043). The rows were read from the labels of five forms measured on 2026-11-15; the items 13.1 and 13.2 were checked against annex C of Resolução CVM 80 (ADR 0052).
 const FRE_ITEM_ROWS: readonly (readonly [FreSectionTag, string, string])[] = [
   ["AtividadesEmissor", "HistoricoEmissor", "1.1"],
   ["AtividadesEmissor", "AtividadesEmissorControladas", "1.2"],
@@ -101,18 +106,21 @@ const FRE_ITEM_ROWS: readonly (readonly [FreSectionTag, string, string])[] = [
 ];
 const groupItemRows = (
   rows: readonly (readonly [FreSectionTag, string, string])[],
-): ReadonlyMap<string, ReadonlyMap<string, string>> => {
-  const sectionToItems = new Map<string, Map<string, string>>();
+): ReadonlyMap<string, ReadonlyMap<string, string | null>> => {
+  const sectionToItems = new Map<string, Map<string, string | null>>();
   for (const [section, element, item] of rows) {
-    const elementToItem = sectionToItems.get(section) ?? new Map<string, string>();
-    elementToItem.set(element, item);
+    const elementToItem = sectionToItems.get(section) ?? new Map<string, string | null>();
+    // Why: an element that the table lists twice in one tag (OutrasInfRelev in 6.6 and 7.8, 9.4 and 10.5, 11.3 and 12.9) names no item; it maps to null, so layers 2 and 3 decide.
+    elementToItem.set(element, elementToItem.has(element) ? null : item);
     sectionToItems.set(section, elementToItem);
   }
   return sectionToItems;
 };
 const SECTION_TO_ELEMENT_TO_ITEM = groupItemRows(FRE_ITEM_ROWS);
-
 export class FormReferenceService {
+  // Why: the rows are exposed so a test checks each one against the catalog and its tag.
+  static readonly ELEMENT_ITEM_ROWS: readonly (readonly [FreSectionTag, string, string])[] = FRE_ITEM_ROWS;
+
   static async extract(bytes: Uint8Array): Promise<ExtractedDocument> {
     // Why: a CVM reference form is a zip with one XML; the text of each item is a PDF inside that XML, so every chunk names its section and item, and its page is the page of that PDF.
     const xmls = ZipFileUtil.listEntriesFromBuffer(bytes)
@@ -136,8 +144,10 @@ export class FormReferenceService {
       // Why: the PDF reader takes a Uint8Array; a Buffer is refused, so the decoded bytes are copied into one.
       const document = await PdfTextService.extract(new Uint8Array(Buffer.from(item.content, "base64")));
       pagesWithoutText += document.pagesWithoutText;
+      // Why: a PDF whose name and element give no item is read from its first line (layer 3); a number that is not in the catalog or not of the tag gives NULL.
+      const resolved = item.item ?? FormReferenceService.readHeaderItem(item.section, document.segments[0]?.text);
       for (const segment of document.segments) {
-        segments.push({ section: `${item.section} ${item.label}`, item: item.item, page: segment.page, text: segment.text });
+        segments.push({ section: `${item.section} ${item.label}`, item: resolved, page: segment.page, text: segment.text });
       }
     }
     return { format: "form", pagesWithoutText, segments };
@@ -155,11 +165,12 @@ export class FormReferenceService {
           const content = contents[index];
           // Why: an empty pair is a blank slot of the form, with no document in it; it is skipped, not read.
           if (content !== undefined && content.text.trim() !== "") {
+            const label = FormReferenceService.readLabel(name.text);
             items.push({
               section: section.rawTagName,
-              label: FormReferenceService.readLabel(name.text),
               content: content.text,
-              item: FormReferenceService.readItemNumber(section, parent),
+              item: FormReferenceService.readItemNumber(section, parent, label),
+              label,
             });
           }
         });
@@ -168,16 +179,32 @@ export class FormReferenceService {
     return items;
   }
 
-  static readItemNumber(section: HTMLElement, parent: HTMLElement): string | null {
-    // Why: the item number comes from the element that holds the PDF, never from its label; an element that is not in the table, or a PDF directly under its section tag, has no number (NULL).
-    if (parent === section || !FormReferenceService.isFreSection(section.rawTagName)) {
-      return null;
+  static readItemNumber(section: HTMLElement, parent: HTMLElement, label: string): string | null {
+    // Why: the item number has three sources in this order: the element that holds the PDF (layer 1), then the label when it starts with an item number (layer 2), then the first line of the PDF text (layer 3, readHeaderItem). Each one is checked against the catalog and the tag (ADR 0052).
+    if (parent !== section) {
+      const fromElement = SECTION_TO_ELEMENT_TO_ITEM.get(section.rawTagName)?.get(parent.rawTagName);
+      if (fromElement !== undefined && fromElement !== null) {
+        return fromElement;
+      }
     }
-    return SECTION_TO_ELEMENT_TO_ITEM.get(section.rawTagName)?.get(parent.rawTagName) ?? null;
+    return FormReferenceService.readLabelItem(section.rawTagName, label);
   }
 
-  private static isFreSection(tag: string): tag is FreSectionTag {
-    return SECTION_TO_ELEMENT_TO_ITEM.has(tag);
+  static readHeaderItem(tag: string, text: string | undefined): string | null {
+    // Why: the first line of the PDF names its item when it starts with one; a line that names another catalog item as well is ambiguous, so it gives NULL.
+    const header = (text ?? "").split(LINE_BREAK).map((line) => line.trim()).find((line) => line !== "");
+    const lead = ITEM_PREFIX.exec(header ?? "")?.[1];
+    if (header === undefined || lead === undefined) {
+      return null;
+    }
+    const tokens = [...header.matchAll(ITEM_TOKEN)].map((match) => match[0]);
+    const otherItems = tokens.filter((token) => token !== lead && FreItemCatalogService.isItem(token));
+    return otherItems.length === 0 && FreItemCatalogService.isAllowedItem(tag, lead) ? lead : null;
+  }
+
+  private static readLabelItem(tag: string, label: string): string | null {
+    const lead = ITEM_PREFIX.exec(label)?.[1];
+    return lead !== undefined && FreItemCatalogService.isAllowedItem(tag, lead) ? lead : null;
   }
 
   private static decodeXml(bytes: Uint8Array): string {

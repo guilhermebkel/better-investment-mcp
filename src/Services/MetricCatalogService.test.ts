@@ -1,26 +1,48 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ASSET_LIABILITY_COLUMNS, COMPLEMENT_COLUMNS } from "@/Adapters/Cvm/CvmFundMonthlyAdapter.ts";
 import { StatusInvestAdapter } from "@/Adapters/StatusInvest/StatusInvestAdapter.ts";
 import { MetricCatalogService } from "@/Services/MetricCatalogService.ts";
 
-describe("MetricCatalogService.isKnown()", () => {
-  it("knows the closed names of the fund, macro, treasury and currency groups", () => {
-    expect(MetricCatalogService.isKnown("fund.quota")).toBe(true);
-    expect(MetricCatalogService.isKnown("macro.value")).toBe(true);
-    expect(MetricCatalogService.isKnown("treasury.buy_rate")).toBe(true);
-    expect(MetricCatalogService.isKnown("fx.sell_rate")).toBe(true);
+describe("MetricCatalogService.isFundamentalName()", () => {
+  it("knows every indicator StatusInvest publishes, as a fundamental name", () => {
+    const fixture = JSON.parse(readFileSync(new URL("../Testing/fixtures/statusinvest/indicatorhistorical-csan3.json", import.meta.url), "utf8")) as { data: { key: string }[] };
+    const keys = fixture.data.map((indicator) => `fundamental.${indicator.key}`);
+
+    expect(keys.length).toBeGreaterThan(0);
+    expect(keys.filter((key) => !MetricCatalogService.isFundamentalName(key))).toStrictEqual([]);
   });
 
-  it("refuses a name that is not in a closed group, and an FII column that does not exist", () => {
-    expect(MetricCatalogService.isKnown("fii.dividend_yield")).toBe(false);
-    expect(MetricCatalogService.isKnown("fx.ptax")).toBe(false);
-    expect(MetricCatalogService.isKnown("macro.selic")).toBe(false);
+  it("does not know a name that is not in the StatusInvest list, or a name in another group", () => {
+    expect(MetricCatalogService.isFundamentalName("fundamental.margem_liquida")).toBe(false);
+    expect(MetricCatalogService.isFundamentalName("statement.dre_con.3_01")).toBe(false);
+    expect(MetricCatalogService.isFundamentalName("derived.roe")).toBe(false);
+  });
+});
+
+describe("MetricCatalogService.getKnownNames()", () => {
+  it("lists the closed names of the fund, macro, treasury and currency groups", () => {
+    const names = MetricCatalogService.getKnownNames();
+
+    expect(names).toContain("fund.quota");
+    expect(names).toContain("macro.value");
+    expect(names).toContain("treasury.buy_rate");
+    expect(names).toContain("fx.sell_rate");
   });
 
-  it("accepts any fundamental and any statement code, which the source names", () => {
-    expect(MetricCatalogService.isKnown("fundamental.roe")).toBe(true);
-    expect(MetricCatalogService.isKnown("statement.dre_con.3_01")).toBe(true);
-    expect(MetricCatalogService.isKnown("statement.dre_con")).toBe(false);
+  it("does not list a name that the server does not write", () => {
+    const names = MetricCatalogService.getKnownNames();
+
+    expect(names).not.toContain("fii.dividend_yield");
+    expect(names).not.toContain("fx.ptax");
+    expect(names).not.toContain("macro.selic");
+  });
+
+  it("does not list the fundamental or statement names, which the source sends", () => {
+    const names = MetricCatalogService.getKnownNames();
+
+    expect(names.some((name) => name.startsWith("fundamental."))).toBe(false);
+    expect(names.some((name) => name.startsWith("statement."))).toBe(false);
   });
 
   it("knows exactly the FII columns the CVM and StatusInvest adapters write", () => {
@@ -31,7 +53,7 @@ describe("MetricCatalogService.isKnown()", () => {
       ...Object.values(StatusInvestAdapter.CASH_FIELD_TO_COLUMN),
       ...Object.values(StatusInvestAdapter.NET_WORTH_FIELD_TO_COLUMN),
     ];
-    const adapterColumns = [...new Set([...fromCvm, ...fromStatusInvest])].sort();
-    expect(adapterColumns).toStrictEqual([...MetricCatalogService.FII_COLUMNS].sort());
+    const adapterColumns = [...new Set([...fromCvm, ...fromStatusInvest])].toSorted();
+    expect(adapterColumns).toStrictEqual([...MetricCatalogService.FII_COLUMNS].toSorted());
   });
 });

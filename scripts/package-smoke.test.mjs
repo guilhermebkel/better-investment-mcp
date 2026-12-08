@@ -23,7 +23,7 @@ const GOOD_HTTP = {
 };
 
 describe("checkRun()", () => {
-  it("passes when the program exits 0, speaks only MCP on stdout and lists the three tools", () => {
+  it("passes when the program exits 0, speaks only MCP on stdout and lists the four tools", () => {
     expect(checkRun({ code: 0, stdout: GOOD_STDOUT, stderr: GOOD_STDERR })).toStrictEqual([]);
   });
 

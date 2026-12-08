@@ -1,5 +1,8 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { InvalidEnvError } from "@/Errors/InvalidEnvError.ts";
+import { DEFAULT_BACKGROUND_AFTER_SECONDS } from "@/Schemas/EnvSchema.ts";
 import { EnvUtil } from "@/Utils/EnvUtil.ts";
 
 describe("EnvUtil.read()", () => {
@@ -187,6 +190,27 @@ describe("EnvUtil.read()", () => {
 
     it("has no arguments when the variable is not set", () => {
       expect(EnvUtil.read().INVESTMENT_MCP_BROWSER_ARGS).toStrictEqual([]);
+    });
+  });
+
+  describe("when the docs state the defaults", () => {
+    // Why: the docs state the default of the background threshold; a number that differs from the code fails here.
+    const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
+    type DocumentedDefault = {
+      file: string;
+      pattern: RegExp;
+    };
+    const DOCUMENTED_DEFAULTS: DocumentedDefault[] = [
+      { file: "site/index.html", pattern: /waits <span class="num">(\d+)<\/span> seconds by default/u },
+      { file: "site/index.html", pattern: /BACKGROUND_AFTER_SECONDS<\/code><\/td><td><code class="num">(\d+)</u },
+      { file: "GLOSSARY.md", pattern: /BACKGROUND_AFTER_SECONDS`, (\d+) seconds by default/u },
+      { file: "README.md", pattern: /BACKGROUND_AFTER_SECONDS` \| `(\d+)`/u },
+    ];
+
+    it.each(DOCUMENTED_DEFAULTS)("matches the default that $file states", ({ file, pattern }) => {
+      const text = readFileSync(`${REPO_ROOT}${file}`, "utf8");
+
+      expect(Number(pattern.exec(text)?.[1])).toBe(DEFAULT_BACKGROUND_AFTER_SECONDS);
     });
   });
 });
