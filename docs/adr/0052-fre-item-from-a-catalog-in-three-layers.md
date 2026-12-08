@@ -55,3 +55,4 @@ The tag map (the section numbers a tag holds) is not in the norm. It follows the
 - The guide (`get_guide` topic `fre`) lists the items per tag from the catalog, so it cannot drift from it.
 - Filings loaded before this change keep their item, and their NULL items, while their file hash does not change: the loader writes the chunks of a filing only when the hash changes. A reload of those filings needs the hash to change or the cache to be rebuilt.
 - The source of the catalog is the consolidated text of the norm read on 2026-12-08. A change of annex C needs a change of the catalog and of this ADR.
+- An item of the catalog with no chunk is a valid item: CVM sends no PDF for some items. An answer with no row says the item is valid, names `asset_filing_items` and gives the query that lists the sections of the filing; the `fre` guide says how to read it.
