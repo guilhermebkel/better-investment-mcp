@@ -437,8 +437,7 @@ describe("QuerySqlOperation.execute()", () => {
       store.close();
       rmSync(directory, { recursive: true, force: true });
       expect(answer.message).toContain("0 rows.");
-      expect(answer.message).toContain("'derived.margem_liquida' gave no row for this asset and period.");
-      expect(answer.message).toContain("call get_query_docs with topic \"metrics\".");
+      expect(answer.message).toContain("metric 'derived.margem_liquida' is no longer computed. Use fundamental.margemliquida instead");
     });
 
     it("gives no hint for a name that the store holds", async () => {

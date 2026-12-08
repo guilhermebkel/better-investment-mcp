@@ -11,6 +11,17 @@ const openStore = async (): Promise<DatabasePort> => {
 };
 
 describe("KeyHintService.explain()", () => {
+  it("names the fundamental metric of a derived name that is no longer computed, even when an older cache still holds its rows", async () => {
+    const database = await openStore();
+    await database.run("INSERT INTO asset_metrics (asset_id, metric, reference_time_start, reference_time_end, value, unit) VALUES ('BR:stock:PETR4', 'derived.margem_liquida', DATE '2024-01-01', DATE '2024-12-31', 0.1, 'ratio')");
+    const hints = await new KeyHintService(database).explain([{ column: "metric", values: ["derived.margem_liquida"] }]);
+    database.close();
+
+    expect(hints).toHaveLength(1);
+    expect(hints[0]).toContain("metric 'derived.margem_liquida' is no longer computed. Use fundamental.margemliquida instead");
+    expect(hints[0]).toContain("in percent for margins and returns");
+  });
+
   it("names the stored metric closest to an unknown fundamental name, with the form and the guide topic", async () => {
     const database = await openStore();
     await database.run("INSERT INTO asset_metrics (asset_id, metric, reference_time_start, reference_time_end, value, unit) VALUES ('BR:stock:PETR4', 'fundamental.margemliquida', DATE '2024-01-01', DATE '2024-12-31', 0.1, 'as_published')");
@@ -139,10 +150,10 @@ describe("KeyHintService.explain()", () => {
 
 describe("KeyHintService.explainEmpty()", () => {
   it("explains a derived metric that the answer left empty, with the guide topic derived", () => {
-    const hints = KeyHintService.explainEmpty([{ column: "metric", values: ["derived.margem_liquida"] }]);
+    const hints = KeyHintService.explainEmpty([{ column: "metric", values: ["derived.divida_liquida"] }]);
 
     expect(hints).toHaveLength(1);
-    expect(hints[0]).toContain("'derived.margem_liquida' gave no row for this asset and period.");
+    expect(hints[0]).toContain("'derived.divida_liquida' gave no row for this asset and period.");
     expect(hints[0]).toContain("call get_query_docs with topic \"metrics\".");
   });
 

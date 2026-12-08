@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,15 +20,15 @@ const RATIO_UNIT = "ratio";
 const BRL_UNIT = "brl";
 const TEMP_PREFIX = join(tmpdir(), "derived-metric-test-");
 const CAGR_PRECISION = 10;
+const FUNDAMENTAL_PREFIX = "fundamental.";
+const REMOVED_METRIC = "derived.margem_liquida";
 const REVENUE = 1000;
 const NET_INCOME = 100;
-const EBIT = 200;
-const EQUITY = 800;
-const TOTAL_ASSETS = 2000;
 const CASH = 50;
 const SHORT_INVESTMENTS = 25;
 const SHORT_TERM_LOANS = 100;
 const LONG_TERM_LOANS = 300;
+const STATUSINVEST_INDICATORS = join(import.meta.dirname, "..", "Testing", "fixtures", "statusinvest", "indicatorhistorical-csan3.json");
 
 const METRIC_OF = DerivedMetricService.LINE_TO_METRIC;
 
@@ -49,11 +49,7 @@ const buildLine = (
 
 const buildYearLines = (start: string, end: string, revenue: number): StatementLine[] => [
   buildLine("revenue", start, end, revenue),
-  buildLine("gross_profit", start, end, revenue * 0.4),
-  buildLine("ebit", start, end, EBIT),
   buildLine("net_income", start, end, NET_INCOME),
-  buildLine("total_assets", end, end, TOTAL_ASSETS),
-  buildLine("equity", end, end, EQUITY),
   buildLine("cash", end, end, CASH),
   buildLine("short_investments", end, end, SHORT_INVESTMENTS),
   buildLine("short_term_loans", end, end, SHORT_TERM_LOANS),
@@ -70,33 +66,19 @@ const readLinesWithout = (lines: readonly StatementLine[], names: readonly State
 };
 
 describe("DerivedMetricService.compute()", () => {
-  it("derives the margins, ROE, ROA, debt, cash, net debt and net debt over EBIT of a year", () => {
+  it("derives the debt, the cash and the net debt of a balance sheet day, in reais", () => {
     const yearLines = buildYearLines(YEAR_START, YEAR_END, REVENUE);
     const rows = DerivedMetricService.compute(yearLines);
 
-    expect(readValue(rows, "margem_bruta")).toBe(0.4);
-    expect(readValue(rows, "margem_operacional")).toBe(0.2);
-    expect(readValue(rows, "margem_liquida")).toBe(0.1);
-    expect(readValue(rows, "roe")).toBe(0.125);
-    expect(readValue(rows, "roa")).toBe(0.05);
     expect(readValue(rows, "divida_bruta")).toBe(400);
     expect(readValue(rows, "caixa")).toBe(75);
     expect(readValue(rows, "divida_liquida")).toBe(325);
-    expect(readValue(rows, "divida_liquida_ebit")).toBe(1.625);
   });
 
   it("gives each row its period, unit and version, and a balance sheet row the year end as both ends", () => {
     const yearLines = buildYearLines(YEAR_START, YEAR_END, REVENUE);
     const rows = DerivedMetricService.compute(yearLines);
 
-    expect(rows.find((row) => row.metric === buildMetricName("margem_liquida"))).toStrictEqual({
-      metric: buildMetricName("margem_liquida"),
-      start: YEAR_START,
-      end: YEAR_END,
-      value: 0.1,
-      unit: RATIO_UNIT,
-      version: 1,
-    });
     expect(rows.find((row) => row.metric === buildMetricName("divida_liquida"))).toStrictEqual({
       metric: buildMetricName("divida_liquida"),
       start: YEAR_END,
@@ -105,15 +87,6 @@ describe("DerivedMetricService.compute()", () => {
       unit: BRL_UNIT,
       version: 1,
     });
-  });
-
-  it("writes no ROE or ROA for a negative equity, because the ratio means nothing", () => {
-    const lines = buildYearLines(YEAR_START, YEAR_END, REVENUE)
-      .map((item) => (item.metric === METRIC_OF.equity ? { ...item, value: -50 } : item));
-    const rows = DerivedMetricService.compute(lines);
-
-    expect(readValue(rows, "roe")).toBeUndefined();
-    expect(readValue(rows, "roa")).toBe(0.05);
   });
 
   it("reads the cash alone when the short-term investments are not filed, and the loans alone when one is missing", () => {
@@ -136,48 +109,31 @@ describe("DerivedMetricService.compute()", () => {
     expect(readValue(rows, "caixa")).toBe(CASH + SHORT_INVESTMENTS);
   });
 
-  it("writes no net debt over EBIT for a zero EBIT, and keeps the margin of zero", () => {
-    const lines = buildYearLines(YEAR_START, YEAR_END, REVENUE)
-      .map((item) => (item.metric === METRIC_OF.ebit ? { ...item, value: 0 } : item));
-    const rows = DerivedMetricService.compute(lines);
-
-    expect(readValue(rows, "divida_liquida_ebit")).toBeUndefined();
-    expect(readValue(rows, "margem_operacional")).toBe(0);
-  });
-
-  it("gives the margins of a quarter but no ROE, ROA or net debt over EBIT, which need a year", () => {
+  it("writes no growth row for a quarter, which needs years", () => {
     const lines = [
       buildLine("revenue", QUARTER_START, QUARTER_END, 300),
       buildLine("net_income", QUARTER_START, QUARTER_END, 30),
-      buildLine("equity", QUARTER_END, QUARTER_END, EQUITY),
-      buildLine("total_assets", QUARTER_END, QUARTER_END, TOTAL_ASSETS),
     ];
     const rows = DerivedMetricService.compute(lines);
 
-    expect(readValue(rows, "margem_liquida")).toBe(0.1);
-    expect(readValue(rows, "roe")).toBeUndefined();
-    expect(readValue(rows, "roa")).toBeUndefined();
-    expect(readValue(rows, "divida_liquida_ebit")).toBeUndefined();
+    expect(readValue(rows, "receita_cagr3")).toBeUndefined();
+    expect(readValue(rows, "lucro_cagr3")).toBeUndefined();
   });
 
-  it("derives the three-year and five-year growth of revenue and net income from the annual periods", () => {
+  it("derives the three-year growth of revenue and net income from the annual periods", () => {
     const lines = [
       ...buildYearLines(YEAR_START, YEAR_END, REVENUE),
       buildLine("revenue", BASE_YEAR_START, BASE_YEAR_END, 500),
       buildLine("net_income", BASE_YEAR_START, BASE_YEAR_END, 50),
-      buildLine("revenue", OLD_YEAR_START, OLD_YEAR_END, 250),
     ];
     const rows = DerivedMetricService.compute(lines);
     const revenue3 = rows.find((row) => row.metric === buildMetricName("receita_cagr3"));
     const income3 = rows.find((row) => row.metric === buildMetricName("lucro_cagr3"));
-    const revenue5 = rows.find((row) => row.metric === buildMetricName("receita_cagr5"));
 
-    expect(revenue3?.start).toBe(BASE_YEAR_START);
-    expect(revenue3?.end).toBe(YEAR_END);
+    expect(revenue3).toMatchObject({ start: BASE_YEAR_START, end: YEAR_END, unit: RATIO_UNIT, version: 1 });
     expect(revenue3?.value).toBeCloseTo(2 ** (1 / 3) - 1, CAGR_PRECISION);
+    expect(income3?.start).toBe(BASE_YEAR_START);
     expect(income3?.value).toBeCloseTo(2 ** (1 / 3) - 1, CAGR_PRECISION);
-    expect(revenue5?.start).toBe(OLD_YEAR_START);
-    expect(revenue5?.value).toBeCloseTo(4 ** (1 / 5) - 1, CAGR_PRECISION);
   });
 
   it("writes no growth row when a base year lost money or is missing", () => {
@@ -189,6 +145,34 @@ describe("DerivedMetricService.compute()", () => {
 
     expect(readValue(rows, "lucro_cagr3")).toBeUndefined();
     expect(readValue(rows, "receita_cagr3")).toBeUndefined();
+  });
+
+  it("writes only the names StatusInvest does not publish", () => {
+    const lines = [
+      ...buildYearLines(YEAR_START, YEAR_END, REVENUE),
+      buildLine("revenue", BASE_YEAR_START, BASE_YEAR_END, 500),
+      buildLine("net_income", BASE_YEAR_START, BASE_YEAR_END, 50),
+      buildLine("revenue", OLD_YEAR_START, OLD_YEAR_END, 250),
+    ];
+    const metrics = new Set(DerivedMetricService.compute(lines).map((row) => row.metric));
+
+    expect(metrics).toStrictEqual(new Set(DerivedMetricService.NAMES.map((name) => buildMetricName(name))));
+    expect(DerivedMetricService.NAMES).toStrictEqual([
+      "divida_bruta", "caixa", "divida_liquida", "receita_cagr3", "lucro_cagr3",
+    ]);
+  });
+
+  it("maps every removed derived name to a fundamental metric that StatusInvest publishes", () => {
+    const indicators = new Set(
+      (JSON.parse(readFileSync(STATUSINVEST_INDICATORS, "utf8")) as { data: { key: string }[] }).data.map((item) => item.key),
+    );
+    for (const [removed, fundamental] of Object.entries(DerivedMetricService.REMOVED_TO_FUNDAMENTAL)) {
+      const fundamentalKey = fundamental.slice(FUNDAMENTAL_PREFIX.length);
+      expect(removed.startsWith(DerivedMetricService.PREFIX)).toBe(true);
+      expect(DerivedMetricService.NAMES).not.toContain(removed.slice(DerivedMetricService.PREFIX.length));
+      expect(fundamental.startsWith(FUNDAMENTAL_PREFIX)).toBe(true);
+      expect(indicators.has(fundamentalKey)).toBe(true);
+    }
   });
 
   it("writes no row for a company without statement lines", () => {
@@ -248,13 +232,7 @@ describe("DerivedMetricService.write()", () => {
       value: 325,
       unit: BRL_UNIT,
     });
-    expect(stored).toContainEqual({
-      metric: buildMetricName("margem_liquida"),
-      start: YEAR_START,
-      end: YEAR_END,
-      value: 0.1,
-      unit: RATIO_UNIT,
-    });
+    expect(stored.map((row) => row.metric)).not.toContain(REMOVED_METRIC);
   });
 
   it("replaces the derived rows of the asset and leaves another asset alone", async () => {
@@ -266,13 +244,25 @@ describe("DerivedMetricService.write()", () => {
     await DerivedMetricService.write(writer, OTHER_ASSET_ID);
     const otherBefore = await readDerived(OTHER_ASSET_ID);
 
-    await writer.run("DELETE FROM asset_metrics WHERE asset_id = ? AND metric = ?", [ASSET_ID, METRIC_OF.net_income]);
+    await writer.run("DELETE FROM asset_metrics WHERE asset_id = ? AND metric = ?", [ASSET_ID, METRIC_OF.cash]);
     await DerivedMetricService.write(writer, ASSET_ID);
 
     expect(otherBefore.length).toBeGreaterThan(0);
     const assetRows = await readDerived(ASSET_ID);
-    expect(assetRows.map((row) => row.metric)).not.toContain(buildMetricName("margem_liquida"));
+    expect(assetRows.map((row) => row.metric)).not.toContain(buildMetricName("caixa"));
     expect(await readDerived(OTHER_ASSET_ID)).toStrictEqual(otherBefore);
+  });
+
+  it("drops the rows of a name it no longer computes, left in an older cache", async () => {
+    const staleLine: StatementLine = { ...buildLine("cash", YEAR_END, YEAR_END, CASH), metric: REMOVED_METRIC };
+    await insertStatement(ASSET_ID, staleLine);
+    for (const statementLine of buildYearLines(YEAR_START, YEAR_END, REVENUE)) {
+      await insertStatement(ASSET_ID, statementLine);
+    }
+
+    await DerivedMetricService.write(writer, ASSET_ID);
+
+    expect((await readDerived(ASSET_ID)).map((row) => row.metric)).not.toContain(REMOVED_METRIC);
   });
 
   it("writes no row for an asset without statement lines", async () => {

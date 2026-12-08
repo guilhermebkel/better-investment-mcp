@@ -147,7 +147,7 @@ _Avoid_: forecast, projection
 ## CVM open data
 
 **Derived metric**:
-A ratio or a growth rate (`derived.<name>`, for example `derived.margem_liquida`) that the server computes from the consolidated statement lines of a company, in the same load as those lines (ADR 0051). It is not a figure the company files.
+A value (`derived.<name>`, for example `derived.divida_liquida` or `derived.receita_cagr3`) that the server computes from the consolidated statement lines of a company, in the same load as those lines (ADR 0051, amended by ADR 0054). It is not a figure the company files. Margins and returns are not derived: StatusInvest's `fundamental.*` gives them, in percent.
 
 **Statement line**:
 One account of a CVM statement, stored as `statement.<statement>.<code>` (for example `statement.dre_con.3_01`, the revenue). A derived metric is computed from statement lines.

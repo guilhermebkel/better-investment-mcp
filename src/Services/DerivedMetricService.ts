@@ -5,6 +5,7 @@ import type {
   DerivedUnit,
   GrowthRule,
   NamedValue,
+  RemovedDerivedMetric,
   StatementLine,
   StatementLineName,
   StatementPeriod,
@@ -23,53 +24,50 @@ export class DerivedMetricService {
   // Why: the consolidated statements (con) are the basis; the key is statement.<statement>.<code> as the CVM adapter writes it, with the dots of the account code as underscores.
   static readonly LINE_TO_METRIC: Readonly<Record<StatementLineName, string>> = {
     revenue: "statement.dre_con.3_01",
-    gross_profit: "statement.dre_con.3_03",
-    ebit: "statement.dre_con.3_05",
     net_income: "statement.dre_con.3_11",
-    total_assets: "statement.bpa_con.1",
-    equity: "statement.bpp_con.2_03",
     cash: "statement.bpa_con.1_01_01",
     short_investments: "statement.bpa_con.1_01_02",
     short_term_loans: "statement.bpp_con.2_01_04",
     long_term_loans: "statement.bpp_con.2_02_01",
   };
 
+  // Why: the derived names are only what StatusInvest does not publish; margins, ROE, ROA, net debt over EBIT and the five-year growth are fundamental.* (ADR 0051, amended by ADR 0054).
   static readonly NAME_TO_UNIT: ReadonlyMap<DerivedName, DerivedUnit> = new Map<DerivedName, DerivedUnit>([
-    ["margem_bruta", "ratio"],
-    ["margem_operacional", "ratio"],
-    ["margem_liquida", "ratio"],
-    ["roe", "ratio"],
-    ["roa", "ratio"],
     ["divida_bruta", "brl"],
     ["caixa", "brl"],
     ["divida_liquida", "brl"],
-    ["divida_liquida_ebit", "ratio"],
     ["receita_cagr3", "ratio"],
-    ["receita_cagr5", "ratio"],
     ["lucro_cagr3", "ratio"],
-    ["lucro_cagr5", "ratio"],
   ]);
+
+  // Why: a derived name that the server stopped writing, with the fundamental.* metric that StatusInvest publishes for the same measure; a query that still asks for one is told the equivalent, not left with zero rows. Margin over EBIT is the EBIT margin of StatusInvest.
+  static readonly REMOVED_TO_FUNDAMENTAL: Readonly<Record<RemovedDerivedMetric, string>> = {
+    "derived.margem_bruta": "fundamental.margembruta",
+    "derived.margem_operacional": "fundamental.margemebit",
+    "derived.margem_liquida": "fundamental.margemliquida",
+    "derived.roe": "fundamental.roe",
+    "derived.roa": "fundamental.roa",
+    "derived.divida_liquida_ebit": "fundamental.dividaliquida_ebit",
+    "derived.receita_cagr5": "fundamental.receitas_cagr5",
+    "derived.lucro_cagr5": "fundamental.lucros_cagr5",
+  };
 
   // Why: the names a query can read under derived.<name>; the key hint and the guide list them from here.
   static readonly NAMES: readonly DerivedName[] = [...DerivedMetricService.NAME_TO_UNIT.keys()];
 
   static readonly GROWTH_RULES: readonly GrowthRule[] = [
     { name: "receita_cagr3", line: "revenue", years: 3 },
-    { name: "receita_cagr5", line: "revenue", years: 5 },
     { name: "lucro_cagr3", line: "net_income", years: 3 },
-    { name: "lucro_cagr5", line: "net_income", years: 5 },
   ];
 
   static compute(lines: readonly StatementLine[]): DerivedRow[] {
-    // Why: the rows are computed from the statement lines the store holds for one asset; a flow is a quarter or a year, a stock is one balance sheet day.
+    // Why: the rows are computed from the statement lines the store holds for one asset; a flow is a quarter or a year, a stock is one balance sheet day. Only the debt and cash of a balance sheet day and the growth of the years are written here.
     const periods = [...DerivedMetricService.groupPeriods(lines).values()];
     const flows = periods
       .filter((period) => period.start !== period.end)
       .toSorted((left, right) => left.end.localeCompare(right.end));
     const stocks = periods.filter((period) => period.start === period.end);
-    const endToStock = new Map(stocks.map((stock) => [stock.end, stock]));
     return [
-      ...flows.flatMap((flow) => DerivedMetricService.describeFlow(flow, endToStock.get(flow.end))),
       ...stocks.flatMap((stock) => DerivedMetricService.describeStock(stock)),
       ...DerivedMetricService.describeGrowth(flows),
     ];
@@ -137,24 +135,6 @@ export class DerivedMetricService {
     return right === null ? left : Math.max(left, right);
   }
 
-  private static describeFlow(flow: StatementPeriod, stock: StatementPeriod | undefined): DerivedRow[] {
-    const values = flow.lineToValue;
-    const margins: NamedValue[] = [
-      ["margem_bruta", DerivedMetricService.readRatio(values.gross_profit, values.revenue)],
-      ["margem_operacional", DerivedMetricService.readRatio(values.ebit, values.revenue)],
-      ["margem_liquida", DerivedMetricService.readRatio(values.net_income, values.revenue)],
-    ];
-    // Why: ROE, ROA and net debt over EBIT are written for a year only, over the balance sheet of the same year end; they are not averages.
-    const yearOnly: NamedValue[] = DerivedMetricService.isAnnual(flow)
-      ? [
-          ["roe", DerivedMetricService.readRatio(values.net_income, stock?.lineToValue.equity)],
-          ["roa", DerivedMetricService.readRatio(values.net_income, stock?.lineToValue.total_assets)],
-          ["divida_liquida_ebit", DerivedMetricService.readRatio(DerivedMetricService.readNetDebt(stock?.lineToValue), values.ebit)],
-        ]
-      : [];
-    return DerivedMetricService.buildRows([...margins, ...yearOnly], flow);
-  }
-
   private static describeStock(stock: StatementPeriod): DerivedRow[] {
     const values = stock.lineToValue;
     return DerivedMetricService.buildRows([
@@ -209,14 +189,6 @@ export class DerivedMetricService {
     const grossDebt = DerivedMetricService.readGrossDebt(values);
     const cash = DerivedMetricService.readCash(values);
     return grossDebt === undefined || cash === undefined ? undefined : grossDebt - cash;
-  }
-
-  private static readRatio(numerator: number | undefined, denominator: number | undefined): number | undefined {
-    // Why: a ratio is written only over a positive denominator; a negative equity or a zero revenue gives no ratio that means anything.
-    if (numerator === undefined || denominator === undefined || denominator <= 0) {
-      return undefined;
-    }
-    return numerator / denominator;
   }
 
   private static isAnnual(period: StatementPeriod): boolean {

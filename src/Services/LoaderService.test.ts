@@ -648,7 +648,11 @@ describe("LoaderService.ensure()", () => {
         respond = () => Promise.resolve({
           source: "primary",
           tables: {
-            [CVM_STATEMENTS_TABLE]: [buildYearRow("statement.dre_con.3_01", 1000), buildYearRow("statement.dre_con.3_11", 100)],
+            [CVM_STATEMENTS_TABLE]: [
+              buildYearRow("statement.dre_con.3_01", 1000),
+              buildYearRow("statement.dre_con.3_11", 100),
+              { ...buildYearRow("statement.bpa_con.1_01_01", 40), reference_time_start: "2024-12-31" },
+            ],
           },
         });
         await buildLoader().ensure([buildStatementRequirement(REQUEST_PERIOD)]);
@@ -656,7 +660,7 @@ describe("LoaderService.ensure()", () => {
           "SELECT metric, value FROM asset_metrics WHERE metric LIKE 'derived.%' ORDER BY metric",
         );
 
-        expect(rows).toStrictEqual([{ metric: "derived.margem_liquida", value: 0.1 }]);
+        expect(rows).toStrictEqual([{ metric: "derived.caixa", value: 40 }]);
       });
     });
 

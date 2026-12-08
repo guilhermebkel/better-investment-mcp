@@ -2,7 +2,7 @@
 
 Date: 2026-12-08.
 
-Status: accepted; implemented with this decision (issue #76).
+Status: accepted; implemented with this decision (issue #76). Amended by ADR 0054: the margins, ROE, ROA, `divida_liquida_ebit` and the five-year growth rows are removed (StatusInvest publishes them as `fundamental.*`); the rules below for the rows that remain still hold.
 
 ## Context
 

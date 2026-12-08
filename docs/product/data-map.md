@@ -87,7 +87,7 @@ Every number observed over time, one row per metric and period. Key `(asset_id, 
 
 | Metric | Unit | Asset | Period | Source area |
 | --- | --- | --- | --- | --- |
-| `fundamental.<indicator>` | `as_published` | stock | year | StatusInvest |
+| `fundamental.<indicator>` | `as_published`: margins, returns and growth in percent (`margemliquida` 4.16 is 4.16%); `dividaliquida_ebit` a multiple | stock | year | StatusInvest |
 | `statement.<statement>.<code>` (for example `statement.dre_con.3_01`) | `brl` | stock | quarter, year to date, or year | CVM ITR and DFP |
 | `fii.<column>` | `brl` | FII | month | CVM monthly FII files; StatusInvest |
 | `fund.quota` | `brl_per_quota` | fund | day | CVM daily files |
@@ -97,7 +97,7 @@ Every number observed over time, one row per metric and period. Key `(asset_id, 
 | `treasury.buy_rate`, `treasury.sell_rate` | `percent_per_year` | treasury | day | Tesouro Transparente |
 | `treasury.buy_unit_price`, `treasury.sell_unit_price`, `treasury.base_unit_price` | `brl` | treasury | day | Tesouro Transparente |
 | `fx.buy_rate`, `fx.sell_rate` | `brl_per_currency` | currency | day | BCB PTAX (closing bulletin) |
-| `derived.<name>` (for example `derived.margem_liquida`, `derived.divida_liquida`, `derived.receita_cagr3`) | `ratio` or `brl` | stock | quarter, year to date, year or balance sheet date | computed from `statement.*` rows (ADR 0051). Net income and equity are the consolidated lines (3.11, 2.03); a provider's margin or ROE uses the controllers' net income (3.11.01), so it differs by the non-controlling share (3.11.02) |
+| `derived.<name>` (`divida_bruta`, `caixa`, `divida_liquida` in `brl` at a balance sheet date; `receita_cagr3`, `lucro_cagr3` as a `ratio`, a fraction, over years) | `ratio` or `brl` | stock | balance sheet date or year | computed from `statement.*` rows (ADR 0051, amended by ADR 0054). Only what StatusInvest does not publish. Margins, ROE, ROA, net debt over EBIT and five-year growth are `fundamental.*`: in percent, as published (`margemliquida` 4.16 is 4.16%) |
 
 A statement period starts at the first day of its quarter, of its year to date, or of its year, and ends on its last day. A balance sheet line is one day (`instant`).
 
@@ -119,7 +119,7 @@ Investor relations content is found by `category` and `category_type`, not by `d
 
 ### Sector and index metrics
 
-Derived metrics (`derived.*`) are computed from the consolidated `statement.*` rows of the same asset, in the same load, and rewritten on each statements load; they are not fetched. The formulas and the names are in ADR 0051 and in the `derived` guide topic. EBITDA is not derived, and banks and insurers get none.
+Derived metrics (`derived.*`) are computed from the consolidated `statement.*` rows of the same asset, in the same load, and rewritten on each statements load; they are not fetched. They hold only the debt, cash and three-year growth that StatusInvest does not publish (ADR 0054, amending ADR 0051); the names, formulas and the removed names' `fundamental.*` equivalents are in the `derived` guide topic. EBITDA is not derived, and banks and insurers get none.
 
 Sector (`BR:sector:<CNAE code>`) and index membership are rows of `asset_metrics`, in the groups `sector` and `index`. `sector.companies`: the number of companies of a CNAE 2.0 class, unit `count`, one row per year (IBGE table 6449, ADR 0030). `index.isee`, `index.ico2`, `index.idvr` and `index.gptw`: the weight of a stock in a B3 index, unit `percent`, dated with the portfolio date (ADR 0031). `sector.producer_price_index` is not built.
 

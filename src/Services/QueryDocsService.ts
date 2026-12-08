@@ -87,10 +87,16 @@ export class QueryDocsService {
       const formula = QueryDocsTexts.DERIVED_NAME_TO_FORMULA.get(name) ?? "formula not set";
       return `- ${DerivedMetricService.PREFIX}${name} (${unit}): ${formula}`;
     });
+    // Why: the names a query used to read under derived.* for margins, returns and five-year growth are StatusInvest's fundamental.*; the list comes from the map the key hint reads too.
+    const replacedLines = Object.entries(DerivedMetricService.REMOVED_TO_FUNDAMENTAL)
+      .map(([removed, fundamental]) => `- ${removed} is ${fundamental}`);
     return [
       "Metric groups. asset_metrics.metric is group.name, compared with = or IN:",
       ...groupLines,
       `Closed names, spelled exactly as here: ${closedNames.join(", ")}.`,
+      "For a margin, a return, net debt over EBIT or a five-year growth, use fundamental.* first: StatusInvest's yearly values, as_published, in percent (4.16 is 4.16%).",
+      "Derived names that the server no longer writes, and their fundamental.* names:",
+      ...replacedLines,
       "Derived metrics, computed by the server (unit, then formula):",
       ...derivedLines,
       `The statement lines they read: ${Object.values(DerivedMetricService.LINE_TO_METRIC).join(", ")}.`,

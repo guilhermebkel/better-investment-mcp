@@ -9,7 +9,7 @@ import { ProviderRegistryService } from "@/Services/ProviderRegistryService.ts";
 import { StoreService } from "@/Services/StoreService.ts";
 import { VendorCatalogService } from "@/Services/VendorCatalogService.ts";
 
-// Why: this test reaches the live CVM open data (and StatusInvest for the fundamentals it compares with), so it runs with `pnpm test:integration` and never in `pnpm test`; it checks the derived rows against figures the source publishes (issue #76).
+// Why: this test reaches the live CVM open data, so it runs with `pnpm test:integration` and never in `pnpm test`; it checks the derived rows in reais against the statement lines they are computed from (issue #76).
 const TICKER = "WEGE3";
 const MARKET = "BR";
 const ASSET_TYPE = "stock";
@@ -26,14 +26,13 @@ const YEAR: Period = {
 const YEAR_END = "2024-12-31";
 const TTL_SECONDS = 60;
 const TIMEOUT_MS = 300000;
-// Why: the derived margin uses the consolidated net income (3.11) and the published one the net income of the controllers (3.11.01); the difference is the share of the non-controlling holders (3.11.02). For WEGE3 in 2024 it is about 0.7 percentage points, so the tolerance is 1 point.
-const MARGIN_TOLERANCE_POINTS = 1;
-// Why: StatusInvest publishes its margins in percent, so 0.18 of a derived ratio is 18 of a fundamental. The tester confirms this on the first run; if it is a fraction, set it to 1.
-const FUNDAMENTAL_PERCENT_SCALE = 100;
-const DERIVED_MARGIN = "derived.margem_liquida";
-const FUNDAMENTAL_MARGIN = "fundamental.margemliquida";
+// Why: the derived rows left here are in reais (debt and cash), so they are checked against the statement lines they sum, not against a published figure; the margins and ratios are StatusInvest's fundamental.* now.
+const DERIVED_DEBT = "derived.divida_bruta";
+const DERIVED_CASH = "derived.caixa";
 const DERIVED_NET_DEBT = "derived.divida_liquida";
-const FUNDAMENTAL_NET_DEBT_PATTERN = "fundamental.dividaliquida%";
+const LOAN_LINES = ["statement.bpp_con.2_01_04", "statement.bpp_con.2_02_01"];
+const CASH_LINES = ["statement.bpa_con.1_01_01", "statement.bpa_con.1_01_02"];
+const REAIS_PRECISION = 2;
 const TEMP_PREFIX = join(tmpdir(), "derived-metrics-integration-");
 
 const buildRequirement = (category: Requirement["category"], period: Period): Requirement => ({
@@ -45,7 +44,7 @@ const buildRequirement = (category: Requirement["category"], period: Period): Re
   period,
 });
 
-describe("derived metrics against the published figures", () => {
+describe("derived debt and cash against the statement lines of WEGE3", () => {
   let directory: string;
   let store: StoreService;
   let loader: LoaderService;
@@ -72,45 +71,37 @@ describe("derived metrics against the published figures", () => {
     rmSync(directory, { recursive: true, force: true });
   });
 
-  it("derives the net margin of WEGE3 for 2024 that the fundamentals publish", async () => {
-    const entries = await loader.ensure([
-      buildRequirement("statements", YEAR),
-      buildRequirement("fundamentals", YEAR),
-    ]);
+  it("writes the debt, the cash and the net debt of 2024 in reais as their statement lines sum", async () => {
+    const entries = await loader.ensure([buildRequirement("statements", YEAR)]);
     const failed = entries.filter((entry) => entry.status === "failed");
     expect(failed).toStrictEqual([]);
 
-    const rows = await store.writer.readRows(
-      "SELECT metric, value FROM asset_metrics WHERE asset_id = ? AND metric IN (?, ?) AND reference_time_end = ?",
-      [ASSET_ID, DERIVED_MARGIN, FUNDAMENTAL_MARGIN, YEAR_END],
+    const lines = await store.writer.readRows(
+      "SELECT metric, value, version FROM asset_metrics WHERE asset_id = ? AND reference_time_end = ? AND reference_time_start = ? AND metric IN (?, ?, ?, ?)",
+      [ASSET_ID, YEAR_END, YEAR_END, ...LOAN_LINES, ...CASH_LINES],
     );
-    const derived = Number(rows.find((row) => row.metric === DERIVED_MARGIN)?.value);
-    const published = Number(rows.find((row) => row.metric === FUNDAMENTAL_MARGIN)?.value);
+    const metricToLatestValue = new Map<string, number>();
+    for (const line of lines) {
+      const metric = String(line.metric);
+      const version = Number(line.version ?? 0);
+      if (!metricToLatestValue.has(metric) || version >= Number(metricToLatestValue.get(metric))) {
+        metricToLatestValue.set(metric, Number(line.value));
+      }
+    }
+    const readTotalValue = (metrics: readonly string[]): number => {
+      return metrics.reduce((total, metric) => total + (metricToLatestValue.get(metric) ?? 0), 0);
+    };
+    const expectedDebt = readTotalValue(LOAN_LINES);
+    const expectedCash = readTotalValue(CASH_LINES);
 
-    expect(Number.isFinite(derived)).toBe(true);
-    const differencePoints = Math.abs(derived * FUNDAMENTAL_PERCENT_SCALE - published);
-    expect(differencePoints).toBeLessThan(MARGIN_TOLERANCE_POINTS);
-  }, TIMEOUT_MS);
-
-  it("has the same sign for the net debt as the published net debt ratio", async () => {
-    await loader.ensure([
-      buildRequirement("statements", YEAR),
-      buildRequirement("fundamentals", YEAR),
-    ]);
-
-    const derivedRows = await store.writer.readRows(
-      "SELECT value FROM asset_metrics WHERE asset_id = ? AND metric = ? AND reference_time_end = ?",
-      [ASSET_ID, DERIVED_NET_DEBT, YEAR_END],
+    const derived = await store.writer.readRows(
+      "SELECT metric, value FROM asset_metrics WHERE asset_id = ? AND reference_time_end = ? AND metric IN (?, ?, ?)",
+      [ASSET_ID, YEAR_END, DERIVED_DEBT, DERIVED_CASH, DERIVED_NET_DEBT],
     );
-    const publishedRows = await store.writer.readRows(
-      "SELECT value FROM asset_metrics WHERE asset_id = ? AND metric LIKE ? AND reference_time_end = ?",
-      [ASSET_ID, FUNDAMENTAL_NET_DEBT_PATTERN, YEAR_END],
-    );
+    const readDerivedValue = (metric: string): number => Number(derived.find((row) => row.metric === metric)?.value);
 
-    expect(derivedRows).toHaveLength(1);
-    expect(publishedRows.length).toBeGreaterThan(0);
-    const derivedSign = Math.sign(Number(derivedRows[0]?.value));
-    const publishedSign = Math.sign(Number(publishedRows[0]?.value));
-    expect(derivedSign).toBe(publishedSign);
+    expect(readDerivedValue(DERIVED_DEBT)).toBeCloseTo(expectedDebt, REAIS_PRECISION);
+    expect(readDerivedValue(DERIVED_CASH)).toBeCloseTo(expectedCash, REAIS_PRECISION);
+    expect(readDerivedValue(DERIVED_NET_DEBT)).toBeCloseTo(expectedDebt - expectedCash, REAIS_PRECISION);
   }, TIMEOUT_MS);
 });

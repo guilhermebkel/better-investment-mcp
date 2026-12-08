@@ -1,13 +1,14 @@
 export type DerivedName
-  = "margem_bruta" | "margem_operacional" | "margem_liquida" | "roe" | "roa"
-    | "divida_bruta" | "caixa" | "divida_liquida" | "divida_liquida_ebit"
-    | "receita_cagr3" | "receita_cagr5" | "lucro_cagr3" | "lucro_cagr5";
+  = "divida_bruta" | "caixa" | "divida_liquida" | "receita_cagr3" | "lucro_cagr3";
+
+export type RemovedDerivedMetric
+  = "derived.margem_bruta" | "derived.margem_operacional" | "derived.margem_liquida" | "derived.roe" | "derived.roa"
+    | "derived.divida_liquida_ebit" | "derived.receita_cagr5" | "derived.lucro_cagr5";
 
 export type DerivedUnit = "ratio" | "brl";
 
 export type StatementLineName
-  = "revenue" | "gross_profit" | "ebit" | "net_income"
-    | "total_assets" | "equity" | "cash" | "short_investments" | "short_term_loans" | "long_term_loans";
+  = "revenue" | "net_income" | "cash" | "short_investments" | "short_term_loans" | "long_term_loans";
 
 export type StatementLine = {
   metric: string;

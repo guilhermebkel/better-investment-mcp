@@ -2,6 +2,7 @@ import type { CvmFilingKind } from "@/Protocols/CvmProtocol.ts";
 import type { DatabasePort } from "@/Protocols/DatabaseProtocol.ts";
 import type { DisclosureDocumentType } from "@/Protocols/DocumentTypeProtocol.ts";
 import type { QueryDocsTopic } from "@/Protocols/GetQueryDocsProtocol.ts";
+import type { RemovedDerivedMetric } from "@/Protocols/DerivedMetricProtocol.ts";
 import type { KeyColumn, KeyPair } from "@/Protocols/KeyHintProtocol.ts";
 import type { Constraint } from "@/Protocols/SqlGuardProtocol.ts";
 import { DerivedMetricService } from "@/Services/DerivedMetricService.ts";
@@ -138,11 +139,26 @@ export class KeyHintService {
     return DerivedMetricService.NAMES.some((name) => metric === `${DerivedMetricService.PREFIX}${name}`);
   }
 
+  private static readReplacement(pair: KeyPair): string | undefined {
+    if (pair.column !== "metric" || !KeyHintService.isRemovedMetric(pair.value)) {
+      return undefined;
+    }
+    return DerivedMetricService.REMOVED_TO_FUNDAMENTAL[pair.value];
+  }
+
+  private static isRemovedMetric(metric: string): metric is RemovedDerivedMetric {
+    return Object.hasOwn(DerivedMetricService.REMOVED_TO_FUNDAMENTAL, metric);
+  }
+
   private static isKeyColumn(name: string): name is KeyColumn {
     return Object.hasOwn(KeyHintService.COLUMN_TO_FORM, name);
   }
 
   private async isKnown(pair: KeyPair): Promise<boolean> {
+    // Why: a derived name the server no longer computes is unknown even when an older cache still holds its rows; the hint then names the fundamental metric.
+    if (KeyHintService.readReplacement(pair) !== undefined) {
+      return false;
+    }
     const staticKeys = KeyHintService.COLUMN_TO_STATIC_KEYS[pair.column] ?? [];
     if (staticKeys.some((key) => key === pair.value)) {
       return true;
@@ -152,6 +168,11 @@ export class KeyHintService {
   }
 
   private async describe(pair: KeyPair): Promise<string> {
+    const replacement = KeyHintService.readReplacement(pair);
+    if (replacement !== undefined) {
+      return `metric '${pair.value}' is no longer computed. Use ${replacement} instead: StatusInvest's yearly value, as_published, `
+        + "in percent for margins and returns (read the unit). For the list, call get_query_docs with topic \"metrics\".";
+    }
     const storedRows = await this.reader.readRows(KeyHintService.COLUMN_TO_STORED_SQL[pair.column]);
     const storedKeys = storedRows.map((row) => String(row.key));
     const staticKeys = KeyHintService.COLUMN_TO_STATIC_KEYS[pair.column] ?? [];
