@@ -9,6 +9,8 @@ import { CsvUtil } from "@/Utils/CsvUtil.ts";
 import { CvmUtil } from "@/Utils/CvmUtil.ts";
 import { ZipFileUtil } from "@/Utils/ZipFileUtil.ts";
 
+const RECEIVED_DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
+const LOCAL_START_OF_DAY = "T00:00:00-03:00";
 const DATASETS: readonly CvmDisclosureDataset[] = [
   { id: "fre", folder: "FRE" },
   { id: "vlmo", folder: "VLMO" },
@@ -97,7 +99,7 @@ export class CvmDisclosureAdapter implements ProviderPort<"disclosures"> {
         subject: null,
         reference_time_start: reference,
         reference_time_end: reference,
-        published_at: null,
+        published_at: CvmDisclosureAdapter.readPublishedAt(row.received),
         version: version === null ? null : Number(version),
         url: row.link ?? null,
         file_hash: null,
@@ -175,6 +177,12 @@ export class CvmDisclosureAdapter implements ProviderPort<"disclosures"> {
 
   private static buildReferenceKey(row: ProviderRow): string {
     return `${String(row.dataset)}:${String(row.asset_id)}:${String(row.reference_date)}`;
+  }
+
+  static readPublishedAt(received: unknown): string | null {
+    const day = typeof received === "string" ? received : "";
+    // Why: DT_RECEB is the day the document was received, written as a date (2025-05-08); its time is the start of that day in Brasilia, as CvmAdapter writes it. A value of another shape gives NULL.
+    return RECEIVED_DAY_PATTERN.test(day) ? `${day}${LOCAL_START_OF_DAY}` : null;
   }
 
   private static readStamp(row: ProviderRow): VersionStamp {

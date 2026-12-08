@@ -143,3 +143,24 @@ describe("CvmDisclosureAdapter.fetchTables()", () => {
     await expect(adapter.fetchTables({ market: "BR", ticker: "XPTO3", assetType: "stock" })).rejects.toThrow("unmapped: BR:XPTO3");
   });
 });
+
+describe("CvmDisclosureAdapter.buildTables()", () => {
+  it("writes the day the document was received as published_at, at the start of that day in Brasilia", () => {
+    const tables = CvmDisclosureAdapter.buildTables([
+      { asset_id: TOTVS, dataset: FRE, section: MAIN, reference_date: REFERENCE_DATE, version: "11", document_id: "147376", row_json: "{}", source_file: MAIN_FILE, link: null, received: "2025-05-08" },
+    ]);
+
+    expect(tables.asset_filings?.[0]).toMatchObject({ published_at: "2025-05-08T00:00:00-03:00" });
+  });
+
+  it.each([
+    ["no day", null],
+    ["a day with a time", "2025-05-08 10:00:00"],
+  ])("gives NULL as published_at when the received value is %s", (_kind, received) => {
+    const tables = CvmDisclosureAdapter.buildTables([
+      { asset_id: TOTVS, dataset: FRE, section: MAIN, reference_date: REFERENCE_DATE, version: "11", document_id: "147376", row_json: "{}", source_file: MAIN_FILE, link: null, received },
+    ]);
+
+    expect(tables.asset_filings?.[0]).toMatchObject({ published_at: null });
+  });
+});
