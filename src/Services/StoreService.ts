@@ -103,6 +103,8 @@ export class StoreService {
       writer.close();
       return { kind: "replace", reason: `it has schema version ${version}, not ${DuckDbSchemaAdapter.VERSION}` };
     }
+    // Why: a cache of this version keeps the views it was created with; they are replaced here, so no data is removed. A cache that cannot take them is replaced by checkFile (ADR 0004).
+    await DuckDbSchemaAdapter.refreshViews(writer);
     return { kind: "usable", writer };
   }
 
