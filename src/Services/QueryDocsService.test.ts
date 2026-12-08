@@ -107,7 +107,7 @@ describe("QueryDocsService.buildTopic()", () => {
     it("gives each derived metric its unit and its formula", () => {
       const text = QueryDocsService.buildTopic("metrics", []);
 
-      expect(text).toContain("- derived.margem_liquida (ratio): net income (3.11) over revenue (3.01).");
+      expect(text).toContain("- derived.margem_liquida (ratio): consolidated net income (3.11) over revenue (3.01).");
       expect(text).toContain("- derived.divida_liquida (brl): divida_bruta minus caixa; a negative value is net cash.");
     });
 

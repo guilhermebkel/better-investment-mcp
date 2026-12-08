@@ -97,7 +97,7 @@ Every number observed over time, one row per metric and period. Key `(asset_id, 
 | `treasury.buy_rate`, `treasury.sell_rate` | `percent_per_year` | treasury | day | Tesouro Transparente |
 | `treasury.buy_unit_price`, `treasury.sell_unit_price`, `treasury.base_unit_price` | `brl` | treasury | day | Tesouro Transparente |
 | `fx.buy_rate`, `fx.sell_rate` | `brl_per_currency` | currency | day | BCB PTAX (closing bulletin) |
-| `derived.<name>` (for example `derived.margem_liquida`, `derived.divida_liquida`, `derived.receita_cagr3`) | `ratio` or `brl` | stock | quarter, year to date, year or balance sheet date | computed from `statement.*` rows (ADR 0051) |
+| `derived.<name>` (for example `derived.margem_liquida`, `derived.divida_liquida`, `derived.receita_cagr3`) | `ratio` or `brl` | stock | quarter, year to date, year or balance sheet date | computed from `statement.*` rows (ADR 0051). Net income and equity are the consolidated lines (3.11, 2.03); a provider's margin or ROE uses the controllers' net income (3.11.01), so it differs by the non-controlling share (3.11.02) |
 
 A statement period starts at the first day of its quarter, of its year to date, or of its year, and ends on its last day. A balance sheet line is one day (`instant`).
 

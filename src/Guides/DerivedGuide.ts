@@ -6,6 +6,7 @@ A derived metric is a ratio or a growth rate that the server computes from the s
 
 - derived.margem_bruta, derived.margem_operacional, derived.margem_liquida: gross, operating and net margin (ratio). Quarters and years get them; a year to date gets them too.
 - derived.roe, derived.roa: net income over equity and over total assets (ratio), for a year only, on the balance sheet of its year end. They are not averages.
+- The lines are consolidated: net income is line 3.11, which includes the share of non-controlling holders, and equity is 2.03, consolidated too. A published margin or ROE of a provider (StatusInvest) uses the net income of the controllers (3.11.01), so it differs from the derived one by the non-controlling share (3.11.02). For WEGE3 in 2024 the difference is about 0.7 percentage points.
 - derived.divida_bruta: short-term plus long-term loans (brl), at a balance sheet date.
 - derived.caixa: cash and equivalents plus short-term investments when filed (brl).
 - derived.divida_liquida: derived.divida_bruta minus derived.caixa (brl). A negative value is net cash.

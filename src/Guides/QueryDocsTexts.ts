@@ -50,17 +50,17 @@ export class QueryDocsTexts {
   static readonly DERIVED_NAME_TO_FORMULA: ReadonlyMap<DerivedName, string> = new Map<DerivedName, string>([
     ["margem_bruta", "gross profit (3.03) over revenue (3.01)."],
     ["margem_operacional", "EBIT (3.05) over revenue (3.01)."],
-    ["margem_liquida", "net income (3.11) over revenue (3.01)."],
-    ["roe", "net income (3.11) over equity (2.03), on the balance sheet of the same year end; not an average."],
-    ["roa", "net income (3.11) over total assets (1), on the balance sheet of the same year end."],
+    ["margem_liquida", "consolidated net income (3.11) over revenue (3.01)."],
+    ["roe", "consolidated net income (3.11) over equity (2.03), on the balance sheet of the same year end; not an average."],
+    ["roa", "consolidated net income (3.11) over total assets (1), on the balance sheet of the same year end."],
     ["divida_bruta", "short-term loans (2.01.04) plus long-term loans (2.02.01), at a balance sheet date."],
     ["caixa", "cash (1.01.01) plus short-term investments (1.01.02), at a balance sheet date."],
     ["divida_liquida", "divida_bruta minus caixa; a negative value is net cash."],
     ["divida_liquida_ebit", "divida_liquida over EBIT (3.05), for a year; not written when EBIT is zero or negative."],
     ["receita_cagr3", "compound annual growth of revenue (3.01) over 3 years; not written when an end is zero or negative."],
     ["receita_cagr5", "compound annual growth of revenue (3.01) over 5 years; not written when an end is zero or negative."],
-    ["lucro_cagr3", "compound annual growth of net income (3.11) over 3 years; not written when an end is zero or negative."],
-    ["lucro_cagr5", "compound annual growth of net income (3.11) over 5 years; not written when an end is zero or negative."],
+    ["lucro_cagr3", "compound annual growth of consolidated net income (3.11) over 3 years; not written when an end is zero or negative."],
+    ["lucro_cagr5", "compound annual growth of consolidated net income (3.11) over 5 years; not written when an end is zero or negative."],
   ]);
 
   static readonly EXAMPLES = [
