@@ -7,8 +7,8 @@ import { OutputLimitService } from "@/Services/OutputLimitService.ts";
 import { SqlGuardService } from "@/Services/SqlGuardService.ts";
 
 export class QueryDocsTexts {
-  // Why: these tables exist in the store but are not for queries: the search index and its stop words, and the schema version.
-  static readonly INTERNAL_TABLES: readonly InternalTable[] = ["schema_version", "chunk_search", "pt_stopwords"];
+  // Why: this table exists in the store but is not for queries; the guard refuses it and search_chunks reads it.
+  static readonly INTERNAL_TABLES: readonly InternalTable[] = ["chunk_search"];
 
   static readonly TABLE_TO_PURPOSE: Readonly<Record<DocumentedTable, string>> = {
     asset: "One row per asset: id, market, type, code, names, legal id (CNPJ), ISIN, sector, situation and currency.",
@@ -29,6 +29,8 @@ export class QueryDocsTexts {
     asset_coverage: "View of what is loaded per asset and category, its period and when it expires. Not filtered.",
     load_runs: "Load runs: category, asset, source, start and end times, rows read and the error if any. Not filtered.",
     load_files: "Vendor files the loader fetched: URL, dataset, year, SHA-256, size and whether the file is current. Not filtered.",
+    pt_stopwords: "The Portuguese stop words of the search index, one word per row. Reference, not filtered.",
+    schema_version: "The version of the store schema, one row. Reference, not filtered.",
   };
 
   static readonly GROUP_TO_LINE: Readonly<Record<MetricGroup, string>> = {

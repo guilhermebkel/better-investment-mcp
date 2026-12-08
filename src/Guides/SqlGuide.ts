@@ -5,9 +5,9 @@ Use query_sql to read the tables. Send one SELECT per call.
 ## Filter rule
 
 Every asset table needs WHERE asset_id, compared with = or IN and literal values. An asset_id is market:asset_type:code, for example BR:stock:PETR4, BR:fii:KNRI11, BR:index:IPCA, BR:currency:USD or BR:fund:00.017.024/0001-53.
-- asset_metrics also needs WHERE metric, compared with = or IN. A metric is group.name, for example fundamental.roe, statement.dre_con.3_01, fii.net_worth or macro.value. The unit column gives the unit of each row.
+- asset_metrics also needs WHERE metric, compared with = or IN. A metric is group.name, for example fundamental.roe, statement.dre_con.3_01, fii.net_worth or macro.value.
 - asset_filing_chunks needs document_type or filing_id.
-- asset_coverage and load_runs need no filter.
+- asset_coverage, load_runs, load_files, pt_stopwords and schema_version need no filter.
 
 A query without its filter is refused, and the answer names it. A join needs an asset_id filter on each asset table.
 

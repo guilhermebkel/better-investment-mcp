@@ -1,12 +1,12 @@
-import type { DataTable } from "@/Protocols/SqlGuardProtocol.ts";
+import type { DataTable, ReferenceTable, RefusedTable } from "@/Protocols/SqlGuardProtocol.ts";
 
 export type QueryDocsTopic = "tables" | "metrics" | "examples" | "practices" | "failures" | "loading" | "gaps";
 
 export type GetQueryDocsInput = { topic?: QueryDocsTopic };
 
-export type DocumentedTable = DataTable | "asset_coverage" | "load_runs" | "load_files";
+export type DocumentedTable = DataTable | ReferenceTable;
 
-export type InternalTable = "schema_version" | "chunk_search" | "pt_stopwords";
+export type InternalTable = RefusedTable;
 
 export type StoreColumnRow = {
   table_name: string;

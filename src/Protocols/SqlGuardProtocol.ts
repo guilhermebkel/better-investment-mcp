@@ -19,6 +19,10 @@ export type DataTable
     | "asset_news"
     | "asset_sanctions";
 
+export type ReferenceTable = "asset_coverage" | "load_runs" | "load_files" | "pt_stopwords" | "schema_version";
+
+export type RefusedTable = "chunk_search";
+
 export type Requirement = {
   table: DataTable;
   category: CacheCategory;

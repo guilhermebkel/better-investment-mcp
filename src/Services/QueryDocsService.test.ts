@@ -40,7 +40,7 @@ describe("QueryDocsService.buildTopic()", () => {
       const tables = readStoreTables(columns).filter((table) => !QueryDocsService.isInternal(table));
       const text = QueryDocsService.buildTopic("tables", columns);
 
-      expect(tables).toHaveLength(18);
+      expect(tables).toHaveLength(19);
       expect(tables.filter((table) => !text.includes(`\n${table}: `))).toStrictEqual([]);
     });
 
@@ -60,7 +60,8 @@ describe("QueryDocsService.buildTopic()", () => {
 
     it("documents only tables the store holds", async () => {
       const database = await openEmptyStore();
-      const tables = readStoreTables(await readStoreColumns(database));
+      // Why: the stop words table is built by the full-text index after the schema, so it is not in the bare schema.
+      const tables = [...readStoreTables(await readStoreColumns(database)), FullTextIndexService.STOP_WORD_TABLE];
       database.close();
 
       const documented = Object.keys(QueryDocsTexts.TABLE_TO_PURPOSE);
@@ -177,6 +178,15 @@ describe("QueryDocsService.buildTopic()", () => {
       database.close();
 
       expect(QueryDocsService.buildTopic("tables", columns).length).toBeLessThanOrEqual(QueryDocsService.TABLES_MAX_CHARS);
+    });
+
+    // Why: ADR 0053 sets the tables ceiling; raising it is a decision of that ADR, so this test changes only with it.
+    it("locks the tables ceiling at the number of ADR 0053", () => {
+      expect(QueryDocsService.TABLES_MAX_CHARS).toBe(6000);
+    });
+
+    it("locks the guide ceiling at the number of ADR 0053", () => {
+      expect(QueryDocsService.MAX_CHARS).toBe(4000);
     });
   });
 

@@ -13,6 +13,8 @@ import type {
   GuardVerdict,
   MacroReading,
   RefScope,
+  ReferenceTable,
+  RefusedTable,
   Requirement,
   RefCheck,
   SelectCheck,
@@ -133,6 +135,14 @@ export class SqlGuardService implements SqlGuardPort {
       ["COMPARE_LESSTHAN", (node) => SqlGuardService.readPeriodComparison(node, SqlGuardService.UPPER_BOUND)],
     ]);
 
+  // Why: the tables that hold no text or number of an asset, so a query reads them whole; the coverage test checks this list against the store.
+  static readonly REFERENCE_TABLES: readonly ReferenceTable[] = ["asset_coverage", "load_runs", "load_files", "pt_stopwords", "schema_version"];
+
+  // Why: chunk_search holds the text of every filing with no asset column, so no literal filter can scope it; search_chunks reads it with its filters.
+  static readonly REFUSED_TABLE_TO_REASON: Readonly<Record<RefusedTable, string>> = {
+    chunk_search: "chunk_search holds the text of every filing with no asset column, so it cannot be filtered. Read the text with search_chunks(query, asset_id, document_type, section, mode).",
+  };
+
   static readonly MAX_ASSETS = 50;
   static readonly GUIDE_POINTER = "For the filters, call get_query_docs with topic \"tables\"; for the syntax, topic \"practices\".";
 
@@ -163,8 +173,8 @@ export class SqlGuardService implements SqlGuardPort {
     const selects = statements.flatMap((statement) => SqlGuardService.collectSelects(statement.node));
     const cteNames = selects.flatMap((select) => SqlGuardService.readCteNames(select));
     const cteProblems = cteNames
-      .filter((name) => SqlGuardService.isDataTable(name))
-      .map((name) => `A WITH name cannot be the name of a data table: rename ${name}.`);
+      .filter((name) => SqlGuardService.isStoreTable(name))
+      .map((name) => `A WITH name cannot be the name of a table of the store: rename ${name}.`);
     const checks = selects.map((select) => SqlGuardService.checkSelect(select, cteNames));
     const problems = [...cteProblems, ...checks.flatMap((check) => check.problems)];
     if (problems.length > 0) {
@@ -182,6 +192,20 @@ export class SqlGuardService implements SqlGuardPort {
 
   static isDataTable(name: string): name is DataTable {
     return Object.hasOwn(SqlGuardService.TABLE_TO_FILTERS, name);
+  }
+
+  static isReferenceTable(name: string): name is ReferenceTable {
+    return SqlGuardService.REFERENCE_TABLES.some((known) => known === name);
+  }
+
+  static isRefusedTable(name: string): name is RefusedTable {
+    return Object.hasOwn(SqlGuardService.REFUSED_TABLE_TO_REASON, name);
+  }
+
+  static isStoreTable(name: string): boolean {
+    return SqlGuardService.isDataTable(name)
+      || SqlGuardService.isReferenceTable(name)
+      || SqlGuardService.isRefusedTable(name);
   }
 
   private static describeParserError(errorType: string | undefined, message: string | undefined): string {
@@ -228,19 +252,31 @@ export class SqlGuardService implements SqlGuardPort {
       ...from.constraints,
     ];
     const periodConstraints = conditions.flatMap((condition) => SqlGuardService.readPeriodConstraints(condition));
-    const dataRefs = from.refs.filter((ref) => {
-      return !cteNames.includes(ref.name.toLowerCase()) && SqlGuardService.isDataTable(ref.table);
-    });
+    // Why: an alias that repeats a WITH name does not hide the table behind it, so the WITH test uses the table name.
+    const storeRefs = from.refs.filter((ref) => !cteNames.includes(ref.table));
+    const dataRefs = storeRefs.filter((ref) => SqlGuardService.isDataTable(ref.table));
     const checks = dataRefs.map((ref) => SqlGuardService.checkRef(ref, {
       isSingleRef: dataRefs.length === 1,
       constraints,
       periodConstraints,
     }));
+    const unguarded = storeRefs.flatMap((ref) => SqlGuardService.checkUnguarded(ref));
     return {
-      problems: [...from.problems, ...checks.flatMap((check) => check.problems)],
+      problems: [...from.problems, ...unguarded, ...checks.flatMap((check) => check.problems)],
       requirements: checks.flatMap((check) => check.requirements),
       filters: constraints,
     };
+  }
+
+  private static checkUnguarded(ref: TableRef): string[] {
+    if (SqlGuardService.isDataTable(ref.table) || SqlGuardService.isReferenceTable(ref.table)) {
+      return [];
+    }
+    if (SqlGuardService.isRefusedTable(ref.table)) {
+      // Why: a refused table names the tool that reads it instead.
+      return [SqlGuardService.REFUSED_TABLE_TO_REASON[ref.table]];
+    }
+    return [`Unknown table ${ref.table}.`];
   }
 
   private static readFrom(select: unknown): FromReading {
