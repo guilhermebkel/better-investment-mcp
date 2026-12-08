@@ -504,6 +504,48 @@ describe("QuerySqlOperation.execute()", () => {
     expect(result.structuredResult?.retryAfterSeconds).toBe(5);
   });
 
+  it("gives no asset_id hint while the load of the query is still pending, since the load may not have written the asset yet", async () => {
+    const directory = mkdtempSync(TEMP_PREFIX);
+    vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    const store = await StoreService.open(
+      { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_DIR: directory, INVESTMENT_MCP_CACHE_TTL_SECONDS: 60 },
+      () => START_MS,
+    );
+    const operation = new QuerySqlOperation({
+      guard: { checkSql: () => Promise.resolve({ isAccepted: true, requirements: [], filters: [{ column: "asset_id", values: [PETR4_ASSET_ID] }] }) },
+      loader: { ensure: () => new Promise<LoadedEntry[]>(() => undefined) },
+      openReader: () => store.openReader(),
+      backgroundAfterMs: 5,
+    });
+
+    const result = await operation.execute({ sql: PETR4_SQL });
+    store.close();
+    rmSync(directory, { recursive: true, force: true });
+
+    expect(result.message).not.toContain("is not a known asset_id");
+  });
+
+  it("gives the asset_id hint once the load has settled and the asset is still missing", async () => {
+    const directory = mkdtempSync(TEMP_PREFIX);
+    vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    const store = await StoreService.open(
+      { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_DIR: directory, INVESTMENT_MCP_CACHE_TTL_SECONDS: 60 },
+      () => START_MS,
+    );
+    const operation = new QuerySqlOperation({
+      guard: { checkSql: () => Promise.resolve({ isAccepted: true, requirements: [], filters: [{ column: "asset_id", values: [PETR4_ASSET_ID] }] }) },
+      loader: { ensure: () => Promise.resolve([]) },
+      openReader: () => store.openReader(),
+      backgroundAfterMs: 1000,
+    });
+
+    const result = await operation.execute({ sql: PETR4_SQL });
+    store.close();
+    rmSync(directory, { recursive: true, force: true });
+
+    expect(result.message).toContain("is not a known asset_id");
+  });
+
   it("carries neither loadingId nor retryAfterSeconds when no load is running (AC4)", async () => {
     const directory = mkdtempSync(TEMP_PREFIX);
     vi.spyOn(process.stderr, "write").mockReturnValue(true);

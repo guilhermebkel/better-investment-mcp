@@ -73,8 +73,9 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
     let keyHints: string[];
     try {
       rows = await reader.readRows(input.sql);
-      keyHints = await new KeyHintService(reader).explain(verdict.filters);
-      if (rows.length === 0) {
+      // Why: a partial answer (a load still pending) does not say that a key or a derived metric is wrong; the hints wait for the complete answer.
+      keyHints = await new KeyHintService(reader).explain(verdict.filters, { isLoadPending: !isSettled });
+      if (rows.length === 0 && isSettled) {
         keyHints = [...keyHints, ...KeyHintService.explainEmpty(verdict.filters)];
       }
     } catch (error) {

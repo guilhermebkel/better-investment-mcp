@@ -13,6 +13,7 @@ export class KeyHintService {
     "itr", "dfp", "fre", "sustainability", "material_fact", "management_report", "other", "vlmo", "cgvn",
   ];
 
+  static readonly LOAD_FILLED_COLUMNS: readonly KeyColumn[] = ["asset_id", "metric", "item", "section", "filing_id"];
   static readonly MAX_SUGGESTIONS = 5;
   // Why: a hint is built for each unknown key, and each one reads the stored names; a query with many unknown keys gets the first five.
   static readonly MAX_HINTS = 5;
@@ -68,8 +69,10 @@ export class KeyHintService {
     this.reader = reader;
   }
 
-  async explain(filters: readonly Constraint[]): Promise<string[]> {
-    const pairs = KeyHintService.readPairs(filters);
+  async explain(filters: readonly Constraint[], options: { isLoadPending?: boolean } = {}): Promise<string[]> {
+    // Why: while a load runs, a key it still fills (an asset, a metric, an item...) may be missing from the store only because the load has not written it yet; no hint is given for it then, and a key with a fixed list is still checked.
+    const pairs = KeyHintService.readPairs(filters)
+      .filter((pair) => options.isLoadPending !== true || !KeyHintService.LOAD_FILLED_COLUMNS.includes(pair.column));
     const verdicts = await Promise.all(pairs.map(async (pair) => ({ pair, isKnown: await this.isKnown(pair) })));
     const unknown = verdicts
       .filter((verdict) => !verdict.isKnown)

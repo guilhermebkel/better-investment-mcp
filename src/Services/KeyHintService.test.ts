@@ -89,6 +89,26 @@ describe("KeyHintService.explain()", () => {
     expect(hints).toStrictEqual([]);
   });
 
+  it("gives no hint for a key that a pending load still fills (asset_id, metric, item, section, filing_id)", async () => {
+    const database = await openStore();
+    const hints = await new KeyHintService(database).explain([
+      { column: "asset_id", values: ["BR:stock:PETR4"] },
+      { column: "metric", values: ["fundamental.roe"] },
+      { column: "item", values: ["4.1"] },
+    ], { isLoadPending: true });
+    database.close();
+
+    expect(hints).toStrictEqual([]);
+  });
+
+  it("still checks a key with a fixed list while a load is pending", async () => {
+    const database = await openStore();
+    const hints = await new KeyHintService(database).explain([{ column: "document_type", values: ["nao_existe"] }], { isLoadPending: true });
+    database.close();
+
+    expect(hints).toHaveLength(1);
+  });
+
   it("names a document_type that no filing has, with the kinds of filing it may be", async () => {
     const database = await openStore();
     const hints = await new KeyHintService(database).explain([{ column: "document_type", values: ["fre_x"] }]);
