@@ -2,6 +2,7 @@ import type { DatabasePort } from "@/Protocols/DatabaseProtocol.ts";
 import type {
   DerivedName,
   FallbackFundamentalName,
+  GrowthFundamentalName,
   FallbackRow,
   DerivedRow,
   DerivedUnit,
@@ -68,6 +69,10 @@ export class DerivedMetricService {
 
   // Why: the names a query can read under derived.<name>; the key hint and the guide list them from here.
   static readonly NAMES: readonly DerivedName[] = [...DerivedMetricService.NAME_TO_UNIT.keys()];
+
+  // Why: the five-year growths of the fundamentals need six years of statements; a query for them with no row says so, and their names are known (ADR 0055).
+  static readonly GROWTH_FUNDAMENTAL_NAMES: readonly GrowthFundamentalName[] = ["receitas_cagr5", "lucros_cagr5"];
+  static readonly FUNDAMENTAL_PREFIX = "fundamental.";
 
   static readonly GROWTH_RULES: readonly GrowthRule[] = [
     { name: "receita_cagr3", line: "revenue", years: 3 },

@@ -84,20 +84,41 @@ export class KeyHintService {
   }
 
   static explainEmpty(filters: readonly Constraint[]): string[] {
-    // Why: a derived metric has no row when the statement lines it is computed from are not loaded, or the company files other lines (a bank or an insurer); the answer then says so, from the name alone.
     const names = filters
       .filter((constraint) => constraint.column === "metric")
-      .flatMap((constraint) => constraint.values)
-      .filter((value) => KeyHintService.isDerivedName(value));
-    if (names.length === 0) {
-      return [];
-    }
-    const shown = [...new Set(names)].slice(0, KeyHintService.MAX_HINTS).map((name) => `'${name}'`).join(", ");
+      .flatMap((constraint) => constraint.values);
+    const derived = names.filter((value) => KeyHintService.isDerivedName(value));
+    const growth = names.filter((value) => KeyHintService.isGrowthName(value));
     return [
-      `${shown} gave no row for this asset and period. A derived metric is computed from the statement lines of the company; `
-      + "it is empty when those lines are not loaded, or when the company files other lines (a bank or an insurer; use fundamental.* for them). "
-      + "For the names and the lines to read instead, call get_query_docs with topic \"metrics\".",
+      ...(derived.length === 0 ? [] : [KeyHintService.describeEmpty(derived)]),
+      ...(growth.length === 0 ? [] : [KeyHintService.describeGrowthEmpty(growth)]),
     ];
+  }
+
+  private static describeEmpty(names: readonly string[]): string {
+    // Why: a derived metric has no row when the statement lines it is computed from are not loaded, or the company files other lines (a bank or an insurer); the answer then says so, from the name alone.
+    return `${KeyHintService.formatNames(names)} gave no row for this asset and period. A derived metric is computed from the statement lines of the company; `
+      + "it is empty when those lines are not loaded, or when the company files other lines (a bank or an insurer; use fundamental.* for them). "
+      + "For the names and the lines to read instead, call get_query_docs with topic \"metrics\".";
+  }
+
+  private static describeGrowthEmpty(names: readonly string[]): string {
+    // Why: a five-year growth needs the statements of the year asked and of the five years before it; the default period holds three years, so the first years of a growth have no row until the period asks for the earlier year.
+    return `${KeyHintService.formatNames(names)} gave no row for this asset and period. A five-year growth needs six years of statements: `
+      + "the year asked and the five before it, and the default period holds only three years. "
+      + "Ask for the earlier year with a filter on reference_time_start, for example reference_time_start >= '2019-01-01'; the load then reads the statements from there.";
+  }
+
+  private static formatNames(names: readonly string[]): string {
+    return [...new Set(names)].slice(0, KeyHintService.MAX_HINTS).map((name) => `'${name}'`).join(", ");
+  }
+
+  private static isGrowthPair(pair: KeyPair): boolean {
+    return pair.column === "metric" && KeyHintService.isGrowthName(pair.value);
+  }
+
+  private static isGrowthName(metric: string): boolean {
+    return DerivedMetricService.GROWTH_FUNDAMENTAL_NAMES.some((name) => metric === `${DerivedMetricService.FUNDAMENTAL_PREFIX}${name}`);
   }
 
   static getClosestKeys(value: string, keys: readonly string[]): string[] {
@@ -174,6 +195,10 @@ export class KeyHintService {
     }
     const staticKeys = KeyHintService.COLUMN_TO_STATIC_KEYS[pair.column] ?? [];
     if (staticKeys.some((key) => key === pair.value)) {
+      return true;
+    }
+    // Why: a five-year growth of a fundamental is a name the server writes whenever the statements reach back far enough, so an empty answer for it is explained by explainEmpty, not called unknown.
+    if (KeyHintService.isGrowthPair(pair)) {
       return true;
     }
     if (pair.column === "asset_id") {

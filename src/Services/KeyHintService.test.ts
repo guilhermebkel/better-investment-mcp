@@ -86,6 +86,14 @@ describe("KeyHintService.explain()", () => {
     expect(hints).toStrictEqual([]);
   });
 
+  it("gives no hint for a five-year growth that the store holds no row of, because the name is known", async () => {
+    const database = await openStore();
+    const hints = await new KeyHintService(database).explain([{ column: "metric", values: ["fundamental.receitas_cagr5"] }]);
+    database.close();
+
+    expect(hints).toStrictEqual([]);
+  });
+
   it("gives no hint for a closed metric before the store holds any row", async () => {
     const database = await openStore();
     const hints = await new KeyHintService(database).explain([{ column: "metric", values: ["fii.net_worth", "fund.quota"] }]);
@@ -198,6 +206,24 @@ describe("KeyHintService.explainEmpty()", () => {
     expect(hints).toHaveLength(1);
     expect(hints[0]).toContain("'derived.divida_liquida' gave no row for this asset and period.");
     expect(hints[0]).toContain("call get_query_docs with topic \"metrics\".");
+  });
+
+  it("explains a five-year growth that the answer left empty: six years of statements, and how to ask for the earlier year", () => {
+    const hints = KeyHintService.explainEmpty([{ column: "metric", values: ["fundamental.lucros_cagr5"] }]);
+
+    expect(hints).toHaveLength(1);
+    expect(hints[0]).toContain("'fundamental.lucros_cagr5' gave no row for this asset and period.");
+    expect(hints[0]).toContain("needs six years of statements");
+    expect(hints[0]).toContain("filter on reference_time_start");
+    expect(hints[0]).not.toContain("is not a known");
+  });
+
+  it("explains a derived name and a growth in two hints when both are empty", () => {
+    const hints = KeyHintService.explainEmpty([
+      { column: "metric", values: ["derived.divida_liquida", "fundamental.receitas_cagr5"] },
+    ]);
+
+    expect(hints).toHaveLength(2);
   });
 
   it("gives no hint for a metric that is not derived", () => {

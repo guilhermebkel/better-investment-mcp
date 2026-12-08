@@ -18,6 +18,8 @@ export type FallbackFundamentalName
 
 export type NamedFallbackValue = [FallbackFundamentalName, number | undefined];
 
+export type GrowthFundamentalName = "receitas_cagr5" | "lucros_cagr5";
+
 export type FallbackRow = {
   metric: string;
   start: string;

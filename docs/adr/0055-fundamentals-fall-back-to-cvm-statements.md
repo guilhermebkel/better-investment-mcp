@@ -27,3 +27,10 @@ The fundamentals of a stock (`fundamental.*`) come from StatusInvest (ADR 0048).
 6. **Answer.** When a load served a fundamental this way, `query_sql` says so in one note and the load entry carries `isDerivedFromCvm: true`. This amends ADR 0020, which said the answer does not name the fallback: for this case it does, because the same name can then come from another source and the unit alone is not enough to notice it.
 7. **One source per load.** The rows of a fundamental window come from one load, as for every key (ADR 0020): a load that answers replaces the rows of its window, so a later StatusInvest answer replaces the fallback rows and a later failure replaces the StatusInvest rows with the fallback ones.
 8. **Key hints.** A removed derived name still points to `fundamental.<name>` (ADR 0054); the fallback fills those names too, so the hint and the answer agree.
+9. **Five-year growth needs six years.** `receitas_cagr5` and `lucros_cagr5` need the statements of the year asked and of the five years before it. The fallback does not load more history than the period asks: it writes a growth row only when the base year is among the statements it has (the loaded window and any earlier load). A query with no row for them gets a hint (KeyHintService.explainEmpty) that says six years of statements are needed and how to ask for the earlier year with a filter on `reference_time_start`; the name itself is known, so it is not reported as unknown. Loading more history by default was refused as too costly for a three-year default window.
+
+## Consequences
+
+- A stock with no StatusInvest answer gets its margins, ROE and debt ratios from the statements, with the same names and a visible unit. The values can differ from StatusInvest's by the differences in item 4.
+- The fallback runs only in a `fundamentals` load; nothing else falls back to CVM, and no CVM failure is replaced (ADR 0015 still holds).
+- The unit `derived_from_cvm` is a new value of the free-text unit column; the data map lists it. Queries that filter on the unit see the marker.
