@@ -176,7 +176,7 @@ export class QueryDocsTexts {
     "",
     `Loads that finish within ${DEFAULT_BACKGROUND_AFTER_SECONDS} seconds answer at once. A longer load keeps running in the background.`,
     `Run the same query again after ${LoadJobService.RETRY_AFTER_SECONDS} seconds. Repeat until the answer says no load is still running.`,
-    "Answer from the rows of that last answer only. Earlier answers may be incomplete.",
+    "Answer from the answer that says no load is still running. Answers received while a load ran may be incomplete.",
     "",
     "The first search_chunks query after a document load may wait for the full-text index. If the answer says the index is not built, run the query again once that load has finished.",
     "If the answer says the search index was not rebuilt, the search results may be out of date; say so when you use them.",
