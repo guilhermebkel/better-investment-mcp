@@ -12,11 +12,15 @@ import { McpServerSurface } from "@/Surfaces/McpServerSurface.ts";
 const TEMP_PREFIX = join(tmpdir(), "mcp-server-test-");
 const loaderStub = { ensure: () => Promise.resolve([]) };
 const USAGE_NOTICE = "Usage notice: the output describes and locates information. It is not investment advice, a recommendation or an analysis of what to buy or sell.";
+const FAKE_TOKEN = "fake-http-token-12345";
+const FAKE_CALLBACK_URL = "https://receiver.example.com/hooks/fake-callback-456";
 
 describe("McpServerSurface.build()", () => {
   let directory: string;
   let store: StoreService;
   let client: Client;
+  // Why: a test plants an error at the reader's open step, which runs outside the query's own error handling.
+  let readerFailure: Error | undefined;
 
   beforeEach(async () => {
     directory = mkdtempSync(TEMP_PREFIX);
@@ -26,7 +30,7 @@ describe("McpServerSurface.build()", () => {
       querySql: {
         guard: new SqlGuardService(store.writer),
         loader: loaderStub,
-        openReader: () => store.openReader(),
+        openReader: () => (readerFailure === undefined ? store.openReader() : Promise.reject(readerFailure)),
       },
       overview: { cacheTtlSeconds: 60, readLoaded: () => Promise.resolve([]) },
       guide: { readColumns: () => Promise.resolve([]) },
@@ -41,6 +45,8 @@ describe("McpServerSurface.build()", () => {
   afterEach(async () => {
     await client.close();
     store.close();
+    vi.unstubAllEnvs();
+    readerFailure = undefined;
     vi.restoreAllMocks();
     rmSync(directory, { recursive: true, force: true });
   });
@@ -167,6 +173,19 @@ describe("McpServerSurface.build()", () => {
 
       expect(result.isError).toBe(true);
       expect(JSON.stringify(result)).toContain("Invalid arguments for tool query_sql");
+    });
+  });
+
+  describe("when a call throws an error that holds the token and the callback URL", () => {
+    it("answers with both masked and never with their values", async () => {
+      vi.stubEnv("INVESTMENT_MCP_HTTP_TOKEN", FAKE_TOKEN);
+      await client.callTool({ name: "notify_load_finish", arguments: { loading_id: "load-unknown", callback_url: FAKE_CALLBACK_URL } });
+      readerFailure = new Error(`cannot reach ${FAKE_CALLBACK_URL} with ${FAKE_TOKEN}`);
+
+      const result = await client.callTool({ name: "query_sql", arguments: { sql: "SELECT close FROM asset_quotes WHERE asset_id = 'BR:stock:PETR4'" } });
+
+      expect(result.isError).toBe(true);
+      expect(result.content).toStrictEqual([{ type: "text", text: "The query_sql call failed: cannot reach [REDACTED] with [REDACTED]" }]);
     });
   });
 

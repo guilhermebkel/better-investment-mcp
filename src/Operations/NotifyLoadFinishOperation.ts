@@ -4,6 +4,7 @@ import type { NotifyLoadFinishDependencies, NotifyLoadFinishInput } from "@/Prot
 import type { OperationAnnotations, OperationPort, OperationResult } from "@/Protocols/OperationProtocol.ts";
 import { NotifyLoadFinishInputSchema } from "@/Schemas/NotifyLoadFinishSchema.ts";
 import { LogUtil } from "@/Utils/LogUtil.ts";
+import { SecretUtil } from "@/Utils/SecretUtil.ts";
 
 export class NotifyLoadFinishOperation implements OperationPort<NotifyLoadFinishInput> {
   static readonly NAME = "notifyLoadFinish";
@@ -39,6 +40,8 @@ export class NotifyLoadFinishOperation implements OperationPort<NotifyLoadFinish
       return Promise.resolve({ isError: true, message: "callback_url must be an https address; no notice is set." });
     }
     const host = parsed.host;
+    // Why: the URL may carry a token in its path or query, so every later error text that holds it is masked.
+    SecretUtil.register(input.callback_url);
     const outcome = this.jobs.subscribe(input.loading_id, (job) => this.send(input.callback_url, host, job));
     return Promise.resolve(NotifyLoadFinishOperation.OUTCOME_TO_RESULT[outcome](input.loading_id, host));
   }

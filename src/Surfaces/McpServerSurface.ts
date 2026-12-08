@@ -1,8 +1,11 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import type { OperationDependencies, OperationResult } from "@/Protocols/OperationProtocol.ts";
+import type { OperationDependencies, OperationPort, OperationResult } from "@/Protocols/OperationProtocol.ts";
 import { OperationOutputSchema } from "@/Schemas/OperationSchema.ts";
 import { OperationManifestSurface } from "@/Surfaces/OperationManifestSurface.ts";
+import { LogUtil } from "@/Utils/LogUtil.ts";
+import { RedactUtil } from "@/Utils/RedactUtil.ts";
+import { SecretUtil } from "@/Utils/SecretUtil.ts";
 
 export class McpServerSurface {
   static readonly NAME = "better-investment-mcp";
@@ -32,18 +35,31 @@ export class McpServerSurface {
           outputSchema: OperationOutputSchema,
           annotations: operation.annotations,
         },
-        async (input) => McpServerSurface.buildCallResult(await operation.execute(input)),
+        async (input) => McpServerSurface.buildCallResult(await McpServerSurface.runOperation(operation, input)),
       );
     }
     return server;
   }
 
+  static async runOperation(operation: OperationPort<unknown>, input: unknown): Promise<OperationResult> {
+    try {
+      return await operation.execute(input);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "unknown error";
+      const toolName = OperationManifestSurface.formatToolName(operation.name);
+      LogUtil.logError("tool.call.failed", { tool: toolName, reason });
+      // Why: a thrown error would reach the client as the SDK's own text, unmasked; it becomes a failed result here, masked by buildCallResult.
+      return { isError: true, message: `The ${toolName} call failed: ${reason}` };
+    }
+  }
+
   static buildCallResult(result: OperationResult): CallToolResult {
+    const message = result.isError ? RedactUtil.redactText(result.message, SecretUtil.list()) : result.message;
     return {
-      content: [{ type: "text", text: result.message }],
+      content: [{ type: "text", text: message }],
       structuredContent: result.structuredResult === undefined
-        ? { message: result.message }
-        : { message: result.message, structuredResult: result.structuredResult },
+        ? { message }
+        : { message, structuredResult: result.structuredResult },
       isError: result.isError,
     };
   }
