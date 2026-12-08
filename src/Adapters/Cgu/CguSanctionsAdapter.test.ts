@@ -1,4 +1,6 @@
-import { writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CguSanctionsAdapter } from "@/Adapters/Cgu/CguSanctionsAdapter.ts";
 import { HttpFailureError } from "@/Errors/HttpFailureError.ts";
@@ -26,7 +28,7 @@ const LIST_HEADER = [
   "DATA FINAL SANÇÃO",
   "DATA PUBLICAÇÃO",
   "ÓRGÃO SANCIONADOR",
-  "ABRANGÊNCIA DA SANÇÃO",
+  "ABRAGÊNCIA DA SANÇÃO",
   "FUNDAMENTAÇÃO LEGAL",
   "NÚMERO DO PROCESSO",
 ].join(";");
@@ -155,6 +157,19 @@ describe("CguSanctionsAdapter.fetchTables()", () => {
     });
   });
 
+  it("reads the scope under the spelling ABRANGÊNCIA too, when a file uses it", async () => {
+    const header = LIST_HEADER.replace("ABRAGÊNCIA", "ABRANGÊNCIA");
+    const served: UrlToAnswer = {
+      [buildUrl("CEIS", "ceis", "20261208")]: buildZip([header, buildLine(SAMPLE_ROWS[0] ?? [])].join("\r\n")),
+      [buildUrl("CNEP", "cnep", "20261208")]: buildZip(buildCsv()),
+    };
+    const { adapter } = buildAdapter(served);
+
+    const result = await adapter.fetchTables(LOOKUP_REQUEST);
+
+    expect(result.tables.asset_sanctions?.[0]).toMatchObject({ scope: "Nacional" });
+  });
+
   it("reads the CNEP list too, with its own source_list and the same linking rule", async () => {
     const served: UrlToAnswer = {
       [buildUrl("CEIS", "ceis", "20261208")]: buildZip(buildCsv()),
@@ -248,5 +263,40 @@ describe("CguSanctionsAdapter.fetchTables()", () => {
 
     await expect(adapter.fetchTables(LOOKUP_REQUEST)).rejects.toThrow("unmapped: BR:EXMP3 is pending");
     expect(urls).toStrictEqual([]);
+  });
+});
+
+describe("CguSanctionsAdapter.findMissingColumns()", () => {
+  it("finds no missing column in a header with the spelling the CGU files use", () => {
+    const header = LIST_HEADER.split(";");
+
+    expect(CguSanctionsAdapter.findMissingColumns(header)).toStrictEqual([]);
+  });
+
+  it("names the scope when the header has no column of either spelling", () => {
+    const header = LIST_HEADER.split(";").filter((column) => !column.includes("ABRAGÊNCIA"));
+    const missing = CguSanctionsAdapter.findMissingColumns(header);
+
+    expect(missing).toStrictEqual(["scope"]);
+  });
+});
+
+describe("CguSanctionsAdapter.readHeaderNames()", () => {
+  it("reads the header names of the CSV in a zip, without reading a row", async () => {
+    const prefix = join(tmpdir(), "cgu-header-");
+    const directory = mkdtempSync(prefix);
+    try {
+      const path = join(directory, "sample.zip");
+      const sampleRow = SAMPLE_ROWS[0] ?? [];
+      const csv = buildCsv(sampleRow);
+      writeFileSync(path, buildZip(csv));
+
+      const names = await CguSanctionsAdapter.readHeaderNames(path, "CEIS");
+
+      expect(names).toContain("ABRAGÊNCIA DA SANÇÃO");
+      expect(names).toHaveLength(LIST_HEADER.split(";").length);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 });

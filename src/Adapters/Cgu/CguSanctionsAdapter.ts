@@ -40,10 +40,11 @@ const requiredFieldToColumn = {
   sanctioning_body: "ÓRGÃO SANCIONADOR",
 } as const;
 // Why: these three are read when the file has them; a file without one of them gives null in that column, never a guessed value.
-const optionalFieldToColumn = {
-  scope: "ABRANGÊNCIA DA SANÇÃO",
-  legal_basis: "FUNDAMENTAÇÃO LEGAL",
-  process_number: "NÚMERO DO PROCESSO",
+// Why: the real CEIS and CNEP files of 2026-12-07 spell the scope column "ABRAGÊNCIA" (one N, as the CGU wrote it); both spellings are read.
+const optionalFieldToColumns = {
+  scope: ["ABRANGÊNCIA DA SANÇÃO", "ABRAGÊNCIA DA SANÇÃO"],
+  legal_basis: ["FUNDAMENTAÇÃO LEGAL"],
+  process_number: ["NÚMERO DO PROCESSO"],
 } as const;
 
 export class CguSanctionsAdapter implements SanctionsProvider {
@@ -136,12 +137,8 @@ export class CguSanctionsAdapter implements SanctionsProvider {
     link: SanctionsLink,
     fileDay: string,
   ): Promise<ProviderRow[]> {
-    const entries = await ZipFileUtil.listEntries(zipPath);
-    const entry = entries.find((candidate) => candidate.name.toLowerCase().endsWith(CSV_SUFFIX));
-    if (entry === undefined) {
-      throw new Error(`the CGU ${dataset} file has no CSV entry; no row was written`);
-    }
-    const lines = CvmUtil.readLines(await ZipFileUtil.openEntry(zipPath, entry.name), "windows-1252");
+    const entryName = await CguSanctionsAdapter.findCsvEntry(zipPath, dataset);
+    const lines = CvmUtil.readLines(await ZipFileUtil.openEntry(zipPath, entryName), "windows-1252");
     const records = CsvUtil.readQuotedRecords(lines);
     const rows: ProviderRow[] = [];
     let hasChecked = false;
@@ -158,6 +155,41 @@ export class CguSanctionsAdapter implements SanctionsProvider {
       rows.push(row);
     }
     return rows;
+  }
+
+  static async readHeaderNames(zipPath: string, dataset: string): Promise<string[]> {
+    // Why: the header is read on its own so a test can check the real file's columns against this mapping, without loading any row.
+    const entryName = await CguSanctionsAdapter.findCsvEntry(zipPath, dataset);
+    const lines = CvmUtil.readLines(await ZipFileUtil.openEntry(zipPath, entryName), "windows-1252");
+    for await (const line of lines) {
+      return CsvUtil.splitQuotedLine(line);
+    }
+    return [];
+  }
+
+  static findMissingColumns(headerNames: readonly string[]): string[] {
+    // Why: lists every column the mapping needs that the header does not have, so a misspelt column is found, not silently read as null.
+    const missing: string[] = Object.values(requiredFieldToColumn).filter((column) => !headerNames.includes(column));
+    for (const [field, aliases] of Object.entries(optionalFieldToColumns)) {
+      if (!aliases.some((alias) => headerNames.includes(alias))) {
+        missing.push(field);
+      }
+    }
+    return missing;
+  }
+
+  private static async findCsvEntry(zipPath: string, dataset: string): Promise<string> {
+    const entries = await ZipFileUtil.listEntries(zipPath);
+    const entry = entries.find((candidate) => candidate.name.toLowerCase().endsWith(CSV_SUFFIX));
+    if (entry === undefined) {
+      throw new Error(`the CGU ${dataset} file has no CSV entry; no row was written`);
+    }
+    return entry.name;
+  }
+
+  private static readOptional(record: SanctionsColumnToText, aliases: readonly string[]): string | undefined {
+    const alias = aliases.find((candidate) => record[candidate] !== undefined);
+    return alias === undefined ? undefined : record[alias];
   }
 
   private static checkColumns(record: SanctionsColumnToText, dataset: string): void {
@@ -183,9 +215,9 @@ export class CguSanctionsAdapter implements SanctionsProvider {
       defendant_name: CsvUtil.readText(record[requiredFieldToColumn.defendant_name]),
       category: CsvUtil.readText(record[requiredFieldToColumn.category]),
       sanctioning_body: CsvUtil.readText(record[requiredFieldToColumn.sanctioning_body]),
-      scope: CsvUtil.readText(record[optionalFieldToColumn.scope]),
-      legal_basis: CsvUtil.readText(record[optionalFieldToColumn.legal_basis]),
-      process_number: CsvUtil.readText(record[optionalFieldToColumn.process_number]),
+      scope: CsvUtil.readText(CguSanctionsAdapter.readOptional(record, optionalFieldToColumns.scope)),
+      legal_basis: CsvUtil.readText(CguSanctionsAdapter.readOptional(record, optionalFieldToColumns.legal_basis)),
+      process_number: CsvUtil.readText(CguSanctionsAdapter.readOptional(record, optionalFieldToColumns.process_number)),
       reference_time_start: CguSanctionsAdapter.readDate(record[requiredFieldToColumn.reference_time_start]),
       reference_time_end: CguSanctionsAdapter.readDate(record[requiredFieldToColumn.reference_time_end]),
       published_time: CguSanctionsAdapter.readDate(record[requiredFieldToColumn.published_time]),

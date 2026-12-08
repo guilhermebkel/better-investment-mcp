@@ -13,7 +13,7 @@ On 2026-12-08 the download host was checked from the dev container with a plain 
 - The files are `https://dadosabertos-download.cgu.gov.br/PortalDaTransparencia/saida/ceis/YYYYMMDD_CEIS.zip` and `.../saida/cnep/YYYYMMDD_CNEP.zip`. The file of 2026-12-07 (`20261207`) answered HTTP 200.
 - A date with no file answers HTTP 403 on this host. An absent file and a refused one therefore look the same at the status code.
 - The CSV inside is read as Latin-1, with `;` as separator, quoted fields, dates as DD/MM/AAAA and the CNPJ without a mask.
-- The CNEP header was not inspected by hand in this decision. The adapter reads the columns of both files by their header names, and fails with a message that names the missing column when one is absent.
+- The headers of both real files (2026-12-07) were read: CEIS has 24 columns and CNEP has 25 (CNEP adds `VALOR DA MULTA`). Every mapped column matches its header exactly, except the scope column, which the CGU spells `ABRAGÊNCIA DA SANÇÃO` (one N). The adapter reads both spellings. The columns not mapped are `CADASTRO`, `TIPO DE PESSOA`, the two `NOME ...` and `RAZÃO SOCIAL` columns of the registry, `PUBLICAÇÃO`, `DETALHAMENTO DO MEIO DE PUBLICAÇÃO`, `DATA DO TRÂNSITO EM JULGADO`, `UF`, `ESFERA`, `DATA ORIGEM INFORMAÇÃO`, `ORIGEM INFORMAÇÕES`, `OBSERVAÇÕES` and, in CNEP, `VALOR DA MULTA`. The adapter reads the columns by their header names and fails with a message that names a missing required column.
 
 ## Decision
 
@@ -35,7 +35,7 @@ On 2026-12-08 the download host was checked from the dev container with a plain 
 
 - `asset_sanctions` is a new table; the schema version is 14. An older store is rebuilt when it is opened (`DuckDbSchemaAdapter.VERSION`).
 - A 403 from this host is read as an absent file. If the host blocks the server, the load says that no file was found in 10 days, not that the server was blocked.
-- The CNEP file's layout was not seen by hand in this decision. If its columns differ, the load fails with the missing column's name, and no row is written.
+- An optional column with a misspelt name is not an error by itself: its field is null. This happened once (the scope column), and it was found only by a check on the real header. The integration test `integration/cgu-sanctions.integration.test.ts` now checks the header of the latest CEIS and CNEP files with `CguSanctionsAdapter.findMissingColumns`, and fails when a mapped column is missing.
 - The integration test in `integration/cgu-sanctions.integration.test.ts` reaches the real host, and is skipped where the host does not answer. It was not run for this decision.
 
 ## Owner's decisions still open
