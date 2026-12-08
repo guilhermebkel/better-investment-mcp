@@ -23,7 +23,7 @@ Each answer says what was loaded, with its period and the error if any.
 - Analyst consensus (price targets, recommendations, earnings estimates): not available. No free official source publishes it, and Yahoo's terms allow personal use only. The BCB Focus survey covers macro expectations, not companies.
 - Margins against international peers: not available, because the server has no foreign company data.
 - Macro series and PTAX exchange rates: BCB open data. Market expectations (Focus): BCB open data.
-- Treasury bonds: Tesouro Transparente, one bond per asset_id (family and maturity, for example SELIC_2029-03-01).
+- Treasury bonds: Tesouro Transparente, one bond per asset_id (family and maturity, for example TESOURO_SELIC_2029-03-01).
 
 ## When a fundamental load fails
 

@@ -10,6 +10,7 @@ import { PROVISIONAL_FALLBACK_NOTE } from "@/Services/DerivedMetricService.ts";
 import { SqlGuardService } from "@/Services/SqlGuardService.ts";
 import { StoreFixture } from "@/Testing/StoreFixture.ts";
 import { StoreGuideService } from "@/Services/StoreGuideService.ts";
+import { AssetIdUtil } from "@/Utils/AssetIdUtil.ts";
 
 const EXAMPLE_PATTERN = /```sql\n([\s\S]*?)\n```/gu;
 // Why: a FRE filing_id is fre:<market>:<asset_type>:<code>:<ID_DOC>; an example that writes another value teaches a filing that does not exist.
@@ -94,6 +95,23 @@ describe("GuideTexts.build()", () => {
       expect(rows.length > 0 || needsNoFixtureRow).toBe(true);
     }
     database.close();
+  });
+
+  // Why: a Treasury bond is TESOURO_<FAMILY>_<maturity> in capitals, as the data map writes it (Asset ids); the families are the Treasury Direto names.
+  const TREASURY_ID_PATTERN = /^BR:treasury:TESOURO_[A-Z]+(?:_[A-Z]+)*_\d{4}-\d{2}-\d{2}$/u;
+  const ASSET_ID_IN_TEXT = /\bBR:[a-z_]+:[A-Za-z0-9._/-]+/gu;
+
+  it.each(GUIDE_TOPICS)("writes every asset_id of the %s topic in the form of the data map", (topic) => {
+    const ids = [...readText(topic).matchAll(ASSET_ID_IN_TEXT)].map((match) => match[0].replace(/\.$/u, ""));
+    const badIds = ids.filter((id) => {
+      const parts = AssetIdUtil.parse(id);
+      if (parts === undefined) {
+        return true;
+      }
+      return parts.assetType === "treasury" && !TREASURY_ID_PATTERN.test(id);
+    });
+
+    expect(badIds).toStrictEqual([]);
   });
 
   it("says to send one SELECT per call and to filter every asset table on asset_id", () => {

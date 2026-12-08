@@ -14,8 +14,8 @@ export class StoreFixture {
       ('BR:stock:PETR4', 'derived.receita_cagr3', DATE '2021-01-01', DATE '2024-12-31', 0.2, 'ratio'),
       ('BR:fii:KNRI11', 'fii.net_worth', DATE '2025-01-01', DATE '2025-01-31', 1000000, 'brl'),
       ('BR:index:IPCA', 'macro.value', DATE '2025-01-01', DATE '2025-01-31', 0.16, 'percent_per_month'),
-      ('BR:treasury:SELIC_2029-03-01', 'treasury.buy_rate', DATE '2026-11-06', DATE '2026-11-06', 0.02, 'percent_per_year'),
-      ('BR:treasury:SELIC_2029-03-01', 'treasury.base_unit_price', DATE '2026-11-06', DATE '2026-11-06', 14000.5, 'brl'),
+      ('BR:treasury:TESOURO_SELIC_2029-03-01', 'treasury.buy_rate', DATE '2026-11-06', DATE '2026-11-06', 0.02, 'percent_per_year'),
+      ('BR:treasury:TESOURO_SELIC_2029-03-01', 'treasury.base_unit_price', DATE '2026-11-06', DATE '2026-11-06', 14000.5, 'brl'),
       ('BR:currency:USD', 'fx.buy_rate', DATE '2026-01-02', DATE '2026-01-02', 5.5, 'brl_per_currency'),
       ('BR:currency:USD', 'fx.sell_rate', DATE '2026-01-02', DATE '2026-01-02', 5.6, 'brl_per_currency'),
       ('BR:fund:00.017.024/0001-53', 'fund.quota', DATE '2026-11-06', DATE '2026-11-06', 10.2, 'brl_per_quota')`);

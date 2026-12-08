@@ -36,7 +36,7 @@ export class StoreTexts {
     fii: "fii.<column>: monthly figures of a FII in reais (net worth, revenues, expenses, cash, bonds). Names are below.",
     fund: "fund.<name>: CVM daily figures of a fund (quota, net worth, subscriptions, holders). Names are below.",
     macro: "macro.value: a series of an index or a tax rate, for example BR:index:IPCA or BR:tax_rate:CDI. Read the unit column.",
-    treasury: "treasury.<name>: prices and rates of one Treasury bond per asset_id, for example BR:treasury:SELIC_2029-03-01.",
+    treasury: "treasury.<name>: prices and rates of one Treasury bond per asset_id, for example BR:treasury:TESOURO_SELIC_2029-03-01.",
     fx: "fx.<buy|sell>_rate: PTAX exchange rate of a currency asset, for example BR:currency:USD, in reais per unit.",
     sector: "sector.companies: number of companies in a CNAE 2.0 class per year, for an asset BR:sector:<code>.",
     index: "index.<isee|ico2|idvr|gptw>: weight of a stock in a B3 index, in percent, at the portfolio date.",

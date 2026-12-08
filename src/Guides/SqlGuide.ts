@@ -79,7 +79,7 @@ SELECT reference_time_start, value, unit FROM asset_metrics WHERE asset_id = 'BR
 
 Treasury prices of one bond, in a month:
 \`\`\`sql
-SELECT reference_time_start, metric, value, unit FROM asset_metrics WHERE asset_id = 'BR:treasury:SELIC_2029-03-01' AND metric IN ('treasury.buy_rate', 'treasury.base_unit_price') AND reference_time_start BETWEEN '2026-11-01' AND '2026-11-30'
+SELECT reference_time_start, metric, value, unit FROM asset_metrics WHERE asset_id = 'BR:treasury:TESOURO_SELIC_2029-03-01' AND metric IN ('treasury.buy_rate', 'treasury.base_unit_price') AND reference_time_start BETWEEN '2026-11-01' AND '2026-11-30'
 \`\`\`
 
 Market expectations for the IPCA of 2027:
