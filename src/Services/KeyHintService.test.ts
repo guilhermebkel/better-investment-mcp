@@ -11,6 +11,49 @@ const openStore = async (): Promise<DatabasePort> => {
 };
 
 describe("KeyHintService.explain()", () => {
+  it("gives no hint for a ticker that has filings but no row in asset or asset_metrics (a load that filled only its filings)", async () => {
+    const database = await openStore();
+    await database.run("INSERT INTO asset_filings (filing_id, asset_id, document_type) VALUES ('fre-vale', 'BR:stock:VALE3', 'fre')");
+    const hints = await new KeyHintService(database).explain([{ column: "asset_id", values: ["BR:stock:VALE3"] }]);
+    database.close();
+
+    expect(hints).toStrictEqual([]);
+  });
+
+  it("gives no hint for a ticker that has only a chunk of a filing", async () => {
+    const database = await openStore();
+    await database.run("INSERT INTO asset_filings (filing_id, asset_id, document_type) VALUES ('fre-petr', 'BR:stock:PETR4', 'fre')");
+    await database.run("INSERT INTO asset_filing_chunks (filing_id, asset_id, document_type, seq, text) VALUES ('fre-petr', 'BR:stock:PETR4', 'fre', 1, 'texto')");
+    const hints = await new KeyHintService(database).explain([{ column: "asset_id", values: ["BR:stock:PETR4"] }]);
+    database.close();
+
+    expect(hints).toStrictEqual([]);
+  });
+
+  it("gives a hint for an asset_id that no table of the store holds", async () => {
+    const database = await openStore();
+    await database.run("INSERT INTO asset_filings (filing_id, asset_id, document_type) VALUES ('fre-vale', 'BR:stock:VALE3', 'fre')");
+    const hints = await new KeyHintService(database).explain([{ column: "asset_id", values: ["BR:stock:VALE4"] }]);
+    database.close();
+
+    expect(hints).toHaveLength(1);
+    expect(hints[0]).toContain("asset_id 'BR:stock:VALE4' is not a known asset_id.");
+    expect(hints[0]).toContain("The closest names are BR:stock:VALE3");
+  });
+
+  it("reads every table of the schema that has an asset_id column, so a table is not left out of the check", async () => {
+    const database = await openStore();
+    const tables = await database.readRows(KeyHintService.ASSET_ID_TABLES_SQL);
+    const names = tables.map((row) => String(row.name));
+    const schemaTables = await database.readRows(
+      "SELECT DISTINCT table_name AS name FROM information_schema.columns WHERE column_name = 'asset_id' AND table_schema = 'main'",
+    );
+    database.close();
+
+    expect(names).toStrictEqual(schemaTables.map((row) => String(row.name)).toSorted());
+    expect(names).toStrictEqual(expect.arrayContaining(["asset", "asset_metrics", "asset_filings", "asset_filing_chunks", "asset_quotes"]));
+  });
+
   it("names the fundamental metric of a derived name that is no longer computed, even when an older cache still holds its rows", async () => {
     const database = await openStore();
     await database.run("INSERT INTO asset_metrics (asset_id, metric, reference_time_start, reference_time_end, value, unit) VALUES ('BR:stock:PETR4', 'derived.margem_liquida', DATE '2024-01-01', DATE '2024-12-31', 0.1, 'ratio')");

@@ -46,22 +46,23 @@ export class KeyHintService {
   };
 
   // Why: a key is first looked up with one filter that stops at the first row; the list of stored names is read only for a key that is not found.
-  static readonly COLUMN_TO_LOOKUP_SQL: Readonly<Record<KeyColumn, string>> = {
+  // Why: an asset_id is looked up in every table that has the column (a filing, a chunk, a quote, a dividend...), so a key of a ticker with filings only is known; the tables are read from the schema each time, so a table added later is covered without a list here.
+  static readonly ASSET_ID_TABLES_SQL = "SELECT table_name AS name FROM information_schema.columns WHERE column_name = 'asset_id' AND table_schema = 'main' GROUP BY table_name ORDER BY table_name";
+
+  static readonly COLUMN_TO_LOOKUP_SQL: Readonly<Record<Exclude<KeyColumn, "asset_id">, string>> = {
     metric: "SELECT 1 AS found FROM asset_metrics WHERE metric = ? LIMIT 1",
     document_type: "SELECT 1 AS found FROM asset_filings WHERE document_type = ? LIMIT 1",
     item: "SELECT 1 AS found FROM asset_filing_chunks WHERE item = ? LIMIT 1",
     section: "SELECT 1 AS found FROM asset_filing_chunks WHERE section = ? LIMIT 1",
     filing_id: "SELECT 1 AS found FROM asset_filings WHERE filing_id = ? LIMIT 1",
-    asset_id: "SELECT 1 AS found FROM (SELECT asset_id FROM asset UNION ALL SELECT asset_id FROM asset_metrics) WHERE asset_id = ? LIMIT 1",
   };
 
-  static readonly COLUMN_TO_STORED_SQL: Readonly<Record<KeyColumn, string>> = {
+  static readonly COLUMN_TO_STORED_SQL: Readonly<Record<Exclude<KeyColumn, "asset_id">, string>> = {
     metric: "SELECT DISTINCT metric AS key FROM asset_metrics",
     document_type: "SELECT DISTINCT document_type AS key FROM asset_filings",
     item: "SELECT DISTINCT item AS key FROM asset_filing_chunks WHERE item IS NOT NULL",
     section: "SELECT DISTINCT section AS key FROM asset_filing_chunks WHERE section IS NOT NULL",
     filing_id: "SELECT DISTINCT filing_id AS key FROM asset_filings",
-    asset_id: "SELECT asset_id AS key FROM asset UNION SELECT DISTINCT asset_id AS key FROM asset_metrics",
   };
 
   private readonly reader: DatabasePort;
@@ -154,6 +155,18 @@ export class KeyHintService {
     return Object.hasOwn(KeyHintService.COLUMN_TO_FORM, name);
   }
 
+  private async readStoredSql(pair: KeyPair): Promise<string> {
+    if (pair.column === "asset_id") {
+      return `SELECT DISTINCT asset_id AS key FROM (${await this.readAssetIdSource()})`;
+    }
+    return KeyHintService.COLUMN_TO_STORED_SQL[pair.column];
+  }
+
+  private async readAssetIdSource(): Promise<string> {
+    const tables = await this.reader.readRows(KeyHintService.ASSET_ID_TABLES_SQL);
+    return tables.map((row) => `SELECT asset_id FROM "${String(row.name)}"`).join(" UNION ALL ");
+  }
+
   private async isKnown(pair: KeyPair): Promise<boolean> {
     // Why: a derived name the server no longer computes is unknown even when an older cache still holds its rows; the hint then names the fundamental metric.
     if (KeyHintService.readReplacement(pair) !== undefined) {
@@ -162,6 +175,10 @@ export class KeyHintService {
     const staticKeys = KeyHintService.COLUMN_TO_STATIC_KEYS[pair.column] ?? [];
     if (staticKeys.some((key) => key === pair.value)) {
       return true;
+    }
+    if (pair.column === "asset_id") {
+      const rows = await this.reader.readRows(`SELECT 1 AS found FROM (${await this.readAssetIdSource()}) WHERE asset_id = ? LIMIT 1`, [pair.value]);
+      return rows.length > 0;
     }
     const rows = await this.reader.readRows(KeyHintService.COLUMN_TO_LOOKUP_SQL[pair.column], [pair.value]);
     return rows.length > 0;
@@ -173,7 +190,7 @@ export class KeyHintService {
       return `metric '${pair.value}' is no longer computed. Use ${replacement} instead: StatusInvest's yearly value, as_published, `
         + "in percent for margins and returns (read the unit). For the list, call get_query_docs with topic \"metrics\".";
     }
-    const storedRows = await this.reader.readRows(KeyHintService.COLUMN_TO_STORED_SQL[pair.column]);
+    const storedRows = await this.reader.readRows(await this.readStoredSql(pair));
     const storedKeys = storedRows.map((row) => String(row.key));
     const staticKeys = KeyHintService.COLUMN_TO_STATIC_KEYS[pair.column] ?? [];
     const knownKeys = [...staticKeys, ...storedKeys];
