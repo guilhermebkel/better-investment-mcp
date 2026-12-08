@@ -10,7 +10,7 @@ import { OutputLimitService } from "@/Services/OutputLimitService.ts";
 import { DERIVED_FROM_CVM_UNIT, PROVISIONAL_FALLBACK_NOTE } from "@/Services/DerivedMetricService.ts";
 import { MetricCatalogService } from "@/Services/MetricCatalogService.ts";
 import type { DatabasePort } from "@/Protocols/DatabaseProtocol.ts";
-import type { Constraint } from "@/Protocols/SqlGuardProtocol.ts";
+import type { Constraint, DataTable } from "@/Protocols/SqlGuardProtocol.ts";
 
 const VENDOR_KEYS: ReadonlySet<"source" | "isFallback"> = new Set(["source", "isFallback"]);
 const USABLE_STATUSES: ReadonlySet<LoadedEntry["status"]> = new Set<LoadedEntry["status"]>(["loaded", "fresh"]);
@@ -92,7 +92,9 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
     } finally {
       reader.close();
     }
-    const state = { pending: isSettled ? undefined : job, keyHints, hasDerived, hasUnknownAsset };
+    const isReadingEventsOnly = verdict.requirements.length > 0
+      && verdict.requirements.every((requirement) => QuerySqlOperation.EVENT_TABLES.includes(requirement.table));
+    const state = { pending: isSettled ? undefined : job, keyHints, hasDerived, hasUnknownAsset, isReadingEventsOnly };
     return QuerySqlOperation.answer(input.sql, rows, loaded, state);
   }
 
@@ -105,9 +107,12 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
       keyHints: string[];
       hasDerived: boolean;
       hasUnknownAsset: boolean;
+      isReadingEventsOnly: boolean;
     },
   ): OperationResult {
-    const { pending, keyHints, hasDerived, hasUnknownAsset } = state;
+    const { pending, keyHints, hasDerived, hasUnknownAsset, isReadingEventsOnly } = state;
+    // Why: "no events in that period" is a plausible reason only for an empty event table with no other explanation; for a metric name or a key that is unknown, the hint is the reason.
+    const shouldShowEmptyNote = rows.length === 0 && isReadingEventsOnly && keyHints.length === 0;
     const plainRows = rows.map(convertRow);
     // Why: the rows are in the text, which every client shows; the structured content carries only the counts and the report, so the rows are not sent twice.
     const limited = new OutputLimitService().limit(plainRows.map((row) => JSON.stringify(row)));
@@ -126,7 +131,7 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
       QuerySqlOperation.describeRows(rows.length, limited.returnedRows, loaded),
       QuerySqlOperation.describePeriodicity(rows.length, loaded),
       // Why: the period a load wrote for an unknown asset would read as if the asset exists, so it is left out when the hint says the asset is unknown.
-      hasUnknownAsset ? "" : QuerySqlOperation.describePeriods(loaded, rows.length),
+      hasUnknownAsset ? "" : QuerySqlOperation.describePeriods(loaded, shouldShowEmptyNote),
       QuerySqlOperation.describeScans(loaded),
       QuerySqlOperation.describeIndexFailures(loaded),
       QuerySqlOperation.describeDerivedFundamentals(loaded, hasDerived),
@@ -191,7 +196,9 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
     return entry.status !== "failed";
   }
 
-  private static describePeriods(loaded: LoadedEntry[], rowCount: number): string {
+  private static readonly EVENT_TABLES: readonly DataTable[] = ["asset_dividends", "asset_splits"];
+
+  private static describePeriods(loaded: LoadedEntry[], shouldShowEmptyNote: boolean): string {
     // Why: a failed load was not read, so its period is not a period the answer can say was loaded.
     const windows = [...new Set(loaded.flatMap((entry) => {
       if (entry.requestedPeriod === undefined || !QuerySqlOperation.isLoaded(entry)) {
@@ -202,10 +209,8 @@ export class QuerySqlOperation implements OperationPort<QuerySqlInput> {
     if (windows.length === 0) {
       return "";
     }
-    // Why: an empty answer for a loaded table is read as a gap unless the answer says the period was loaded and that the table may have no events in it; a filing is not a table of events, so it is left out.
-    const emptyNote = rowCount === 0 && !loaded.some((entry) => entry.category === "documents")
-      ? " The table may have no events in that period."
-      : "";
+    // Why: an empty event table for a loaded period is read as a gap unless the answer says the table may have no events in that period.
+    const emptyNote = shouldShowEmptyNote ? " The table may have no events in that period." : "";
     return ` Reference period loaded: ${windows.join(", ")}. Each row keeps its version (version); the latest version of each row is kept.${emptyNote}`;
   }
 

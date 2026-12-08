@@ -23,6 +23,7 @@ const QUOTE_DATE = "2026-11-06";
 const PETR4_ASSET_ID = "BR:stock:PETR4";
 const UNKNOWN_ASSET_ID = "BR:stock:NAOEXISTE";
 const NOT_KNOWN_HINT = "is not a known asset_id";
+const EVENT_NOTE = "The table may have no events in that period.";
 const PETR4_QUOTE = {
   asset_id: PETR4_ASSET_ID,
   reference_time_start: QUOTE_DATE,
@@ -317,7 +318,72 @@ describe("QuerySqlOperation.execute()", () => {
       expect(answer.message).toContain("0 rows.");
       expect(answer.message).toContain(`Published periodicity: ${PERIODICITY}.`);
       expect(answer.message).toContain(`Reference period loaded: ${MONTH_START} to ${MONTH_END}.`);
-      expect(answer.message).toContain("The table may have no events in that period.");
+      expect(answer.message).not.toContain("The table may have no events in that period.");
+    });
+
+    it("does not say the table may have no events for an asset_metrics query with an unknown metric name", async () => {
+      const directory = mkdtempSync(TEMP_PREFIX);
+      vi.spyOn(process.stderr, "write").mockReturnValue(true);
+      const store = await StoreService.open(
+        { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_DIR: directory, INVESTMENT_MCP_CACHE_TTL_SECONDS: 60 },
+        () => START_MS,
+      );
+      await store.writer.run(`INSERT INTO asset (asset_id, market, asset_type, code) VALUES ('${PETR4_ASSET_ID}', 'BR', 'stock', 'PETR4')`);
+      const loader = {
+        ensure: () => Promise.resolve([{
+          market: BR_MARKET,
+          ticker: PETR4_TICKER,
+          category: "statements" as const,
+          status: "loaded" as const,
+          isFallback: false,
+          rowsWritten: 0,
+          requestedPeriod: { from: MONTH_START, to: MONTH_END },
+          periodicity: PERIODICITY,
+        }]),
+      };
+      const operation = new QuerySqlOperation({
+        loader,
+        guard: new SqlGuardService(store.writer),
+        openReader: () => store.openReader(),
+      });
+      const answer = await operation.execute({ sql: MONTH_SQL.replace("statement.dre_con.3_01", "fundamental.margem_liquida") });
+      store.close();
+      rmSync(directory, { recursive: true, force: true });
+      expect(answer.message).toContain("0 rows.");
+      expect(answer.message).not.toContain(EVENT_NOTE);
+    });
+
+    it("says the table may have no events in the loaded period for an empty asset_splits query", async () => {
+      const directory = mkdtempSync(TEMP_PREFIX);
+      vi.spyOn(process.stderr, "write").mockReturnValue(true);
+      const store = await StoreService.open(
+        { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_DIR: directory, INVESTMENT_MCP_CACHE_TTL_SECONDS: 60 },
+        () => START_MS,
+      );
+      await store.writer.run(`INSERT INTO asset (asset_id, market, asset_type, code) VALUES ('${PETR4_ASSET_ID}', 'BR', 'stock', 'PETR4')`);
+      const loader = {
+        ensure: () => Promise.resolve([{
+          market: BR_MARKET,
+          ticker: PETR4_TICKER,
+          category: "quotes" as const,
+          status: "loaded" as const,
+          isFallback: false,
+          rowsWritten: 0,
+          requestedPeriod: { from: MONTH_START, to: MONTH_END },
+        }]),
+      };
+      const operation = new QuerySqlOperation({
+        loader,
+        guard: new SqlGuardService(store.writer),
+        openReader: () => store.openReader(),
+      });
+      const sql = `SELECT ratio FROM asset_splits WHERE ${FILTER} AND ex_time BETWEEN '${MONTH_START}' AND '${MONTH_END}'`;
+      const answer = await operation.execute({ sql });
+      store.close();
+      rmSync(directory, { recursive: true, force: true });
+      expect(answer.message).toContain("0 rows.");
+      expect(answer.message).toContain(`Reference period loaded: ${MONTH_START} to ${MONTH_END}.`);
+      expect(answer.message).toContain(EVENT_NOTE);
     });
 
     it("does not say a period was loaded for an asset the store does not know, and names the unknown asset (L2)", async () => {
