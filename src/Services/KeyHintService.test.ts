@@ -4,6 +4,8 @@ import { DuckDbSchemaAdapter } from "@/Adapters/DuckDb/DuckDbSchemaAdapter.ts";
 import type { DatabasePort } from "@/Protocols/DatabaseProtocol.ts";
 import { KeyHintService } from "@/Services/KeyHintService.ts";
 
+const METRICS_TOPIC_CALL = "call get_query_docs with topic \"metrics\".";
+
 const openStore = async (): Promise<DatabasePort> => {
   const database = await DuckDbAdapter.openWriter(":memory:");
   await DuckDbSchemaAdapter.createSchema(database);
@@ -11,6 +13,14 @@ const openStore = async (): Promise<DatabasePort> => {
 };
 
 describe("KeyHintService.explain()", () => {
+  it("gives no hint for a catalog fundamental with no row in the store: it is a known name, and the empty answer is explained by explainEmpty", async () => {
+    const database = await openStore();
+    const hints = await new KeyHintService(database).explain([{ column: "metric", values: ["fundamental.margemliquida"] }]);
+    database.close();
+
+    expect(hints).toStrictEqual([]);
+  });
+
   it("gives no hint for a ticker that has filings but no row in asset or asset_metrics (a load that filled only its filings)", async () => {
     const database = await openStore();
     await database.run("INSERT INTO asset_filings (filing_id, asset_id, document_type) VALUES ('fre-vale', 'BR:stock:VALE3', 'fre')");
@@ -74,7 +84,7 @@ describe("KeyHintService.explain()", () => {
     expect(hints).toHaveLength(1);
     expect(hints[0]).toContain("metric 'fundamental.margem_liquida' is not a known metric. The closest names are fundamental.margemliquida, ");
     expect(hints[0]).toContain("A metric is group.name, for example fundamental.roe");
-    expect(hints[0]).toContain("call get_query_docs with topic \"metrics\".");
+    expect(hints[0]).toContain(METRICS_TOPIC_CALL);
   });
 
   it("gives no hint for a metric the store holds", async () => {
@@ -205,7 +215,7 @@ describe("KeyHintService.explainEmpty()", () => {
 
     expect(hints).toHaveLength(1);
     expect(hints[0]).toContain("'derived.divida_liquida' gave no row for this asset and period.");
-    expect(hints[0]).toContain("call get_query_docs with topic \"metrics\".");
+    expect(hints[0]).toContain(METRICS_TOPIC_CALL);
   });
 
   it("explains a five-year growth that the answer left empty: six years of statements, and how to ask for the earlier year", () => {
@@ -216,6 +226,25 @@ describe("KeyHintService.explainEmpty()", () => {
     expect(hints[0]).toContain("needs six years of statements");
     expect(hints[0]).toContain("filter on reference_time_start");
     expect(hints[0]).not.toContain("is not a known");
+  });
+
+  it("says a catalog fundamental has no row for this asset and period, names StatusInvest for a bank, and is not called unknown", () => {
+    const hints = KeyHintService.explainEmpty([
+      { column: "asset_id", values: ["BR:stock:ITUB4"] },
+      { column: "metric", values: ["fundamental.margemliquida"] },
+    ]);
+
+    expect(hints).toHaveLength(1);
+    expect(hints[0]).toContain("no row of 'fundamental.margemliquida' for 'BR:stock:ITUB4' in this period.");
+    expect(hints[0]).toContain("financial companies such as banks and insurers: for those, StatusInvest is the source");
+    expect(hints[0]).toContain(METRICS_TOPIC_CALL);
+    expect(hints[0]).not.toContain("is not a known");
+  });
+
+  it("names the asset as the asset when the filters have no asset_id", () => {
+    const hints = KeyHintService.explainEmpty([{ column: "metric", values: ["fundamental.dy"] }]);
+
+    expect(hints[0]).toContain("no row of 'fundamental.dy' for the asset in this period.");
   });
 
   it("explains a derived name and a growth in two hints when both are empty", () => {

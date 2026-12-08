@@ -89,10 +89,34 @@ export class KeyHintService {
       .flatMap((constraint) => constraint.values);
     const derived = names.filter((value) => KeyHintService.isDerivedName(value));
     const growth = names.filter((value) => KeyHintService.isGrowthName(value));
+    const catalog = names.filter(
+      (value) => MetricCatalogService.isFundamentalName(value) && !KeyHintService.isGrowthName(value),
+    );
+    const asset = KeyHintService.readAsset(filters);
     return [
       ...(derived.length === 0 ? [] : [KeyHintService.describeEmpty(derived)]),
       ...(growth.length === 0 ? [] : [KeyHintService.describeGrowthEmpty(growth)]),
+      ...(catalog.length === 0 ? [] : [KeyHintService.describeCatalogEmpty(catalog, asset)]),
     ];
+  }
+
+  private static describeCatalogEmpty(names: readonly string[], asset: string): string {
+    // Why: a fundamental of the StatusInvest catalog with no row is a known name, so the answer says there is no row for this asset and period, not that the name is unknown; the CVM fallback fills only some names and no financial company, so the answer names StatusInvest as the source of a bank or an insurer.
+    const noRows = names.map((name) => KeyHintService.describeNoRow(name, asset)).join(" ");
+    return `${noRows} `
+      + "The fundamentals come from StatusInvest. The CVM fallback (derived_from_cvm rows) fills only some of them, and it does not cover financial companies such as banks and insurers: for those, StatusInvest is the source. "
+      + "For the names and their units, call get_query_docs with topic \"metrics\".";
+  }
+
+  private static describeNoRow(name: string, asset: string): string {
+    return `no row of '${name}' for ${asset} in this period.`;
+  }
+
+  private static readAsset(filters: readonly Constraint[]): string {
+    const values = filters
+      .filter((constraint) => constraint.column === "asset_id")
+      .flatMap((constraint) => constraint.values);
+    return values[0] === undefined ? "the asset" : `'${values[0]}'`;
   }
 
   private static describeEmpty(names: readonly string[]): string {
@@ -113,8 +137,8 @@ export class KeyHintService {
     return [...new Set(names)].slice(0, KeyHintService.MAX_HINTS).map((name) => `'${name}'`).join(", ");
   }
 
-  private static isGrowthPair(pair: KeyPair): boolean {
-    return pair.column === "metric" && KeyHintService.isGrowthName(pair.value);
+  private static isCatalogFundamentalPair(pair: KeyPair): boolean {
+    return pair.column === "metric" && MetricCatalogService.isFundamentalName(pair.value);
   }
 
   private static isGrowthName(metric: string): boolean {
@@ -197,8 +221,8 @@ export class KeyHintService {
     if (staticKeys.some((key) => key === pair.value)) {
       return true;
     }
-    // Why: a five-year growth of a fundamental is a name the server writes whenever the statements reach back far enough, so an empty answer for it is explained by explainEmpty, not called unknown.
-    if (KeyHintService.isGrowthPair(pair)) {
+    // Why: a fundamental of the StatusInvest catalog is a name the server writes for some assets and periods, so an empty answer for it is explained by explainEmpty, not called unknown.
+    if (KeyHintService.isCatalogFundamentalPair(pair)) {
       return true;
     }
     if (pair.column === "asset_id") {
