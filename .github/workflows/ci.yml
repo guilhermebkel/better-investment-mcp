@@ -51,6 +51,9 @@ jobs:
       - run: pnpm quality
       - run: pnpm source:drift
       - run: pnpm check:tool-docs
+      - run: pnpm check:seo
+      - run: pnpm check:landmarks
+      - run: pnpm check:budgets
 
   unit:
     runs-on: ubuntu-latest
@@ -157,3 +160,19 @@ jobs:
       - run: pnpm build
       # Why: no integration test exists yet; the command passes while there are none, and the job is the place the first one runs.
       - run: pnpm test:integration
+
+  # Why: the perf job reads site/ with Lighthouse in the Chrome that GitHub's Ubuntu image ships; it needs no build, because site/ is static HTML.
+  perf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: google-chrome --version
+      - run: pnpm check:budgets
+      - run: pnpm perf
