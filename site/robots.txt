@@ -1,15 +1,47 @@
-# Search and AI search: allowed
+# Every crawler is allowed, search and AI alike (docs/seo-standards.md, "AI search").
 User-agent: *
 Allow: /
 
-# Optional: refuse use for training (does not affect search). Uncomment to enable.
-# User-agent: GPTBot
-# Disallow: /
-# User-agent: ClaudeBot
-# Disallow: /
-# User-agent: Google-Extended
-# Disallow: /
-# User-agent: CCBot
-# Disallow: /
+User-agent: Googlebot
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: Claude-SearchBot
+Allow: /
+
+User-agent: Claude-User
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Perplexity-User
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: Applebot
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
+User-agent: CCBot
+Allow: /
 
 Sitemap: https://better-investment-mcp.guilherr.me/sitemap.xml

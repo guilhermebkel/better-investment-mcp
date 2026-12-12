@@ -20,7 +20,7 @@ Folders are created when the first file needs them.
 - `src/Setup/`: the entry points that start the program: stdio, HTTP (`INVESTMENT_MCP_TRANSPORT=http`), `init` and `health`; `src/main.ts` calls them. They never import an adapter.
 - `src/Testing/`: test doubles and fixtures; only tests import it.
 - `src/types/`: ambient declarations (`*.d.ts`).
-- `site/`: the GitHub Pages landing page, served at `better-investment-mcp.guilherr.me`. The `Release` workflow publishes it, from the tag of each release (`pages` job, ADR 0047); a push that only changes `site/` does not publish it. Not part of the npm package.
+- `site/`: the GitHub Pages landing page, served at `better-investment-mcp.guilherr.me`. The `Release` workflow publishes it, from the tag of each release (`pages` job, ADR 0047); a push that only changes `site/` does not publish it. Its fonts are in `site/fonts/` (OFL, `site/fonts/OFL.txt`). Not part of the npm package.
 - `design/`: the brand kit (logo, web icons, deck, guidelines); see `design/README.md`. Not part of the npm package.
 - `scripts/`: the harness (lint, checks, package smoke test, source drift check).
 - `integration/`: the integration tests, the ones that reach a real service or a real process (`pnpm test:integration`).
@@ -45,8 +45,12 @@ Folders are created when the first file needs them.
     pnpm quality       # knip, dpdm, jscpd
     pnpm build         # bundles src/main.ts into dist/main.js
     pnpm smoke         # starts the built server over stdio and checks its replies, then over HTTP (/health, the token, the tools); `pnpm smoke -- <command>` checks another way to run it (npx, docker run -i); `--stdio-only` or `--http-only` runs one of the two
+    pnpm check:seo        # the landing page: metadata, JSON-LD, robots, sitemap, llms.txt (site/, no build)
+    pnpm check:landmarks  # the landing page: skip link, one main, labelled sections, alt, in-page links
+    pnpm check:budgets    # the weight of site/ (HTML, CSS, script, images, fonts) and the font rules
+    pnpm perf             # Lighthouse on site/ (port 3112), mobile and desktop, median of 3; fails below the budgets
     pnpm check:changed # only what the branch changed against origin/main (what the agent runs before a commit)
-    pnpm check         # everything: typecheck, lint, quality, source drift, tool docs, test, build, pack, licenses and smoke (CI runs it, split in parallel jobs)
+    pnpm check         # everything: typecheck, lint, quality, source drift, tool docs, the site checks, test, build, pack, licenses, smoke and perf (CI runs it, split in parallel jobs)
 
 ## How to act on a task
 
@@ -71,6 +75,7 @@ Read the doc for the situation; run the command when there is one. The index doe
 | Packaging (npx, Docker) | `Dockerfile`, `scripts/package-smoke.mjs`, `docs/adr/0025-docker-runs-stdio-or-http.md` | `pnpm build`, `pnpm smoke` |
 | Releasing | `docs/product/releasing.md` | — |
 | Writing or moving docs under `docs/` | `docs/docs-standards.md` | — |
+| Landing page, metadata, SEO/GEO, fonts or performance | `docs/seo-standards.md`, `docs/adr/0057-landing-page-performance-and-seo-checks.md` | `pnpm check:seo`, `pnpm check:landmarks`, `pnpm check:budgets`, `pnpm perf` |
 | Changing the harness | `docs/harness-standards.md` | `pnpm check:changed` |
 
 ## Rules
@@ -88,4 +93,6 @@ Read the doc for the situation; run the command when there is one. The index doe
 - API keys and the value of an environment variable are never returned or logged. Every new output path is redacted and tested with a fake secret.
 - `process.env` is read only in `EnvUtil`. `process.stdout` belongs to the MCP protocol: nothing in `src/` writes to it, and logs go to stderr through `LogUtil`.
 - Each vendor SDK is imported in one place (`docs/code-standards.md`, "Architecture").
+- The landing page is static: no Google Fonts or other external font, and every font is a file of `site/fonts/`. `site/index.html`, its JSON-LD, `site/llms.txt` and the description in `README.md` say the same things; a change to one changes the others in the same PR.
+- The site budgets and Lighthouse thresholds only go up with a reason in the PR (`docs/seo-standards.md`, "Performance and budgets").
 - When behavior or vocabulary changes, update `GLOSSARY.md`, the docs or an ADR in the same PR.

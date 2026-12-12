@@ -14,7 +14,7 @@ const rows = [...sourcesSection.matchAll(/<div class="irow">([\s\S]*?)<\/div>\s*
 
 describe("site sources section", () => {
   it("states in its title the number of rows it lists", () => {
-    const heading = /<h2 data-reveal>(\w+) kinds of data/.exec(sourcesSection)?.[1] ?? "";
+    const heading = /<h2[^>]*>(\w+) kinds of data/.exec(sourcesSection)?.[1] ?? "";
 
     expect(rows).toHaveLength(NUMBER_WORD_TO_COUNT[heading]);
   });

@@ -18,6 +18,9 @@
 <meta property="og:image:alt" content="better-investment-mcp: one read-only SQL tool for Brazilian market data, with a hub mark in green">
 <meta property="og:locale" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="better-investment-mcp: one SQL tool for Brazilian market data">
+<meta name="twitter:description" content="One read-only SQL tool for Brazilian market data. Open-source MCP server, one command with npx or Docker.">
+<meta name="twitter:image" content="https://better-investment-mcp.guilherr.me/og.png">
 <meta property="og:title" content="better-investment-mcp: one SQL tool for Brazilian market data">
 <meta property="og:description" content="One read-only SQL tool for Brazilian market data. Open-source MCP server, one command with npx or Docker.">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
@@ -36,12 +39,12 @@
    "name": "better-investment-mcp",
    "inLanguage": "en",
    "publisher": {
-    "@id": "https://better-investment-mcp.guilherr.me/#autor"
+    "@id": "https://better-investment-mcp.guilherr.me/#person"
    }
   },
   {
    "@type": "Person",
-   "@id": "https://better-investment-mcp.guilherr.me/#autor",
+   "@id": "https://better-investment-mcp.guilherr.me/#person",
    "name": "Guilherme Mota",
    "url": "https://github.com/guilhermebkel",
    "sameAs": [
@@ -67,9 +70,9 @@
     "priceCurrency": "USD"
    },
    "author": {
-    "@id": "https://better-investment-mcp.guilherr.me/#autor"
+    "@id": "https://better-investment-mcp.guilherr.me/#person"
    },
-   "dateModified": "2026-12-08"
+   "dateModified": "2026-12-12"
   },
   {
    "@type": "WebPage",
@@ -82,7 +85,7 @@
    "about": {
     "@id": "https://better-investment-mcp.guilherr.me/#app"
    },
-   "dateModified": "2026-11-09",
+   "dateModified": "2026-12-12",
    "inLanguage": "en"
   },
   {
@@ -134,11 +137,15 @@
  ]
 }
 </script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="preload" href="/fonts/geist-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 
 <style>
+@font-face { font-family: "Geist"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/geist-latin-400-normal.woff2") format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Geist"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/geist-latin-500-normal.woff2") format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Geist"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fonts/geist-latin-600-normal.woff2") format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Geist Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/geist-mono-latin-400-normal.woff2") format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Geist Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/geist-mono-latin-500-normal.woff2") format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+
 :root {
   color-scheme: dark;
 
@@ -199,6 +206,10 @@ code, pre, kbd { font-family: var(--font-mono); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .dim { color: var(--text-2); }
 .faint { color: var(--text-3); }
+
+.skip-link { position: absolute; left: var(--s-4); top: -100px; z-index: 100; padding: 10px 16px; border-radius: var(--r-md);
+  background: var(--accent); color: var(--accent-contrast); font-size: var(--fs-sm); font-weight: 600; text-decoration: none; }
+.skip-link:focus { top: var(--s-4); }
 
 /* ---------- buttons ---------- */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 46px; padding: 0 20px;
@@ -467,6 +478,7 @@ footer { padding-block: 48px 56px; color: var(--text-3); font-size: var(--fs-sm)
 </style>
 </head>
 <body>
+<a class="skip-link" href="#top">Skip to content</a>
 
 <!-- icon sprite (inline, single set, 1.5 stroke) -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -504,10 +516,10 @@ footer { padding-block: 48px 56px; color: var(--text-3); font-size: var(--fs-sm)
 <main id="top">
 
 <!-- ================= HERO ================= -->
-<section class="hero">
+<section class="hero" aria-labelledby="hero-title">
   <div class="container hero__grid">
     <div>
-      <h1>One SQL tool for <span>Brazilian market data.</span></h1>
+      <h1 id="hero-title">One SQL tool for <span>Brazilian market data.</span></h1>
       <p class="hero__sub"><strong>better-investment-mcp</strong> is an open-source MCP server that gives your AI agent Brazilian prices, dividends, fundamentals, filings and macro series. It fills a local DuckDB cache on demand, and the agent answers with one read&#8209;only SELECT.</p>
       <div class="hero__actions">
         <button class="btn btn-primary" id="hero-cta" data-copy="npx -y better-investment-mcp init" type="button">
@@ -559,9 +571,9 @@ footer { padding-block: 48px 56px; color: var(--text-3); font-size: var(--fs-sm)
 </section>
 
 <!-- ================= RULES / ASSET ID ================= -->
-<section class="sec" id="rules">
+<section class="sec" id="rules" aria-labelledby="rules-title">
   <div class="container">
-    <h2 data-reveal>Every query names its asset. <span>No exceptions.</span></h2>
+    <h2 data-reveal id="rules-title">Every query names its asset. <span>No exceptions.</span></h2>
     <p class="lede" data-reveal>The server reads the filter, loads what is missing or expired, then runs the query. A query without it is refused, and the answer says which filter to add.</p>
 
     <div class="idgrid">
@@ -595,9 +607,9 @@ footer { padding-block: 48px 56px; color: var(--text-3); font-size: var(--fs-sm)
 </section>
 
 <!-- ================= SOURCES INDEX ================= -->
-<section class="sec" id="sources">
+<section class="sec" id="sources" aria-labelledby="sources-title">
   <div class="container">
-    <h2 data-reveal>Fifteen kinds of data, <span>one way to read them.</span></h2>
+    <h2 data-reveal id="sources-title">Fifteen kinds of data, <span>one way to read them.</span></h2>
     <p class="lede" data-reveal>Public sources first. Each load records which vendor produced it, so a number can be traced back.</p>
 
     <div class="index" data-reveal>
@@ -696,9 +708,9 @@ footer { padding-block: 48px 56px; color: var(--text-3); font-size: var(--fs-sm)
 </section>
 
 <!-- ================= PIPELINE ================= -->
-<section class="sec" id="how">
+<section class="sec" id="how" aria-labelledby="how-title">
   <div class="container">
-    <h2 data-reveal>The cache fills itself. <span>The answer says how.</span></h2>
+    <h2 data-reveal id="how-title">The cache fills itself. <span>The answer says how.</span></h2>
     <p class="lede" data-reveal>Every answer reports what was loaded and what failed. If a load runs long, the query returns the rows already stored and the load keeps going in the background.</p>
 
     <div class="pipe" data-reveal>
@@ -719,9 +731,9 @@ footer { padding-block: 48px 56px; color: var(--text-3); font-size: var(--fs-sm)
 </section>
 
 <!-- ================= ASK ================= -->
-<section class="sec">
+<section class="sec" aria-labelledby="ask-title">
   <div class="container">
-    <h2 data-reveal>Ask in plain words. <span>The agent writes the SQL.</span></h2>
+    <h2 data-reveal id="ask-title">Ask in plain words. <span>The agent writes the SQL.</span></h2>
     <div class="asks">
       <div class="ask" data-reveal>
         <q>What was the dividend yield of <em>PETR4</em> over the last 12 months?</q>
@@ -740,10 +752,10 @@ footer { padding-block: 48px 56px; color: var(--text-3); font-size: var(--fs-sm)
 </section>
 
 <!-- ================= TOOLS ================= -->
-<section class="sec" id="tools">
+<section class="sec" id="tools" aria-labelledby="tools-title">
   <div class="container toolsgrid">
     <div data-reveal>
-      <h2>Four tools. <span>Three only read.</span></h2>
+      <h2 id="tools-title">Four tools. <span>Three only read.</span></h2>
       <p class="lede">Nothing in the server changes anything outside its own cache file, except one notice: `notify_load_finish` sends a POST to an https address you give when a background load finishes (ADR 0028). That rule lives in code with a test, not in a prompt.</p>
     </div>
     <div class="tools" data-reveal data-delay="80">
@@ -756,9 +768,9 @@ footer { padding-block: 48px 56px; color: var(--text-3); font-size: var(--fs-sm)
 </section>
 
 <!-- ================= INSTALL ================= -->
-<section class="sec" id="install">
+<section class="sec" id="install" aria-labelledby="install-title">
   <div class="container">
-    <h2 data-reveal>One command, <span>then ask.</span></h2>
+    <h2 data-reveal id="install-title">One command, <span>then ask.</span></h2>
     <p class="lede" data-reveal>No account or key is needed for the open data sources. You only need an MCP client such as Claude, Cursor or Codex.</p>
 
     <div class="install">
@@ -820,9 +832,9 @@ footer { padding-block: 48px 56px; color: var(--text-3); font-size: var(--fs-sm)
 </section>
 
 <!-- ================= SAFETY ================= -->
-<section class="sec" id="safety">
+<section class="sec" id="safety" aria-labelledby="safety-title">
   <div class="container">
-    <h2 data-reveal>Private by construction. <span>Data, never instructions.</span></h2>
+    <h2 data-reveal id="safety-title">Private by construction. <span>Data, never instructions.</span></h2>
     <div class="safe" data-reveal>
       <div><h3>Writes only to its own cache</h3><p>Each vendor in the sources list is the only place it fetches from. The optional browser keeps its own profile folder, and only when it is installed and used after a 403. Nothing is sent anywhere else.</p></div>
       <div><h3>Token on every request</h3><p>In HTTP mode, <code>/mcp</code> needs the bearer token on every address. It is never returned or logged.</p></div>
@@ -836,9 +848,9 @@ footer { padding-block: 48px 56px; color: var(--text-3); font-size: var(--fs-sm)
 </section>
 
 <!-- ================= FAQ ================= -->
-<section class="sec" id="faq">
+<section class="sec" id="faq" aria-labelledby="faq-title">
   <div class="container faqgrid">
-    <h2 data-reveal>Questions worth asking first.</h2>
+    <h2 data-reveal id="faq-title">Questions worth asking first.</h2>
     <div class="faq" data-reveal data-delay="80">
       <details>
         <summary>Does it tell me what to buy?</summary>
@@ -865,10 +877,10 @@ footer { padding-block: 48px 56px; color: var(--text-3); font-size: var(--fs-sm)
 </section>
 
 <!-- ================= FINAL CTA ================= -->
-<section class="final">
+<section class="final" aria-labelledby="final-title">
   <div class="container final__row">
     <div data-reveal>
-      <h2>Read the data. <span>Keep the judgment yours.</span></h2>
+      <h2 id="final-title">Read the data. <span>Keep the judgment yours.</span></h2>
       <div class="code"><pre>npx -y better-investment-mcp init</pre><button class="copy" type="button" aria-label="Copy install command"><svg class="cp" aria-hidden="true"><use href="#i-copy"/></svg><svg class="ok" aria-hidden="true"><use href="#i-check"/></svg></button></div>
     </div>
     <div class="final__act" data-reveal data-delay="80">
@@ -911,7 +923,7 @@ footer { padding-block: 48px 56px; color: var(--text-3); font-size: var(--fs-sm)
         </ul>
       </div>
     </div>
-    <div class="legal"><span>MIT License &copy; Guilherme Mota. Version 0.0.13, page updated <time datetime="2026-12-08">December 8, 2026</time>.</span><span>Output is data, not advice.</span></div>
+    <div class="legal"><span>MIT License &copy; Guilherme Mota. Version 0.0.13, page updated <time datetime="2026-12-12">December 12, 2026</time>.</span><span>Output is data, not advice.</span></div>
   </div>
 </footer>
 
