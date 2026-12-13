@@ -50,6 +50,7 @@ export class LoaderService implements LoaderPort {
   static readonly MAX_FAILED_ATTEMPTS = 3;
   static readonly FAILURE_WINDOW_MS = FAILURE_WINDOW_MINUTES * MS_PER_MINUTE;
   static readonly INSERT_BATCH_ROWS = 500;
+  static readonly STOPPED_FILING_ERROR = "not started: another filing of this load failed";
   // Why: the categories whose rows the derived metrics are computed from; a load of one of them rewrites the derived rows of its asset.
   static readonly DERIVED_SOURCE_CATEGORIES: ReadonlySet<CacheCategory> = new Set<CacheCategory>(["statements"]);
   static readonly WRITABLE_TABLES: ReadonlySet<string> = new Set(Object.keys(SqlGuardService.TABLE_TO_FILTERS));
@@ -325,10 +326,24 @@ export class LoaderService implements LoaderPort {
       const selector = requirement.filingId === undefined ? `filing type ${requirement.filingType ?? ""}` : `filing id ${requirement.filingId}`;
       return [{ ...base, status: "failed", error: `no filing of ${market}:${ticker} matches ${selector}` }];
     }
-    return Promise.all(filings.map((filing) => this.ensureFiling(filing)));
+    return this.ensureFilings(filings);
   }
 
-  private async ensureFiling(filing: FilingRow): Promise<LoadedEntry> {
+  private async ensureFilings(filings: FilingRow[]): Promise<LoadedEntry[]> {
+    // Why: a filing that throws (a store error; a download that fails is reported on its own entry) stops the filings that have not started their download, so none reads a document for a load that already failed; the filings already downloading finish.
+    const stop = new AbortController();
+    const ensureUnlessStopped = async (filing: FilingRow): Promise<LoadedEntry> => {
+      try {
+        return await this.ensureFiling(filing, stop.signal);
+      } catch (error) {
+        stop.abort();
+        throw error;
+      }
+    };
+    return Promise.all(filings.map(ensureUnlessStopped));
+  }
+
+  private async ensureFiling(filing: FilingRow, stop: AbortSignal): Promise<LoadedEntry> {
     const base = {
       category: "documents" as const,
       market: filing.market,
@@ -337,6 +352,9 @@ export class LoaderService implements LoaderPort {
       isFallback: false,
       source: DOCUMENT_SOURCE,
     };
+    if (stop.aborted) {
+      return { ...base, status: "failed", rowsWritten: 0, error: LoaderService.STOPPED_FILING_ERROR };
+    }
     if (await this.store.cache.isFreshFiling(filing.filing_id)) {
       return { ...base, status: "fresh", rowsWritten: 0 };
     }
@@ -344,7 +362,7 @@ export class LoaderService implements LoaderPort {
     if (failures >= LoaderService.MAX_FAILED_ATTEMPTS) {
       return { ...base, status: "failed", rowsWritten: 0, error: LoaderService.buildRetryError(failures) };
     }
-    const result = await this.store.cache.runOnce(`documents:${filing.filing_id}`, () => this.loadDocument(filing));
+    const result = await this.store.cache.runOnce(`documents:${filing.filing_id}`, () => this.loadDocument(filing, stop));
     return {
       ...base,
       status: result.errorMessage === undefined ? "loaded" : "failed",
@@ -356,9 +374,18 @@ export class LoaderService implements LoaderPort {
     };
   }
 
-  private async loadDocument(filing: FilingRow): Promise<CacheLoadResult> {
+  private async loadDocument(filing: FilingRow, stop: AbortSignal): Promise<CacheLoadResult> {
     const { cache } = this.store;
-    const download = await this.fetchAndSplit(filing);
+    const download = await this.fetchAndSplit(filing, stop);
+    if (download.isNotStarted === true) {
+      // Why: a filing that did not start leaves no run in the store, so it does not count as a failure in the failure window.
+      return {
+        rowsWritten: 0,
+        source: DOCUMENT_SOURCE,
+        isFallback: false,
+        errorMessage: LoaderService.STOPPED_FILING_ERROR,
+      };
+    }
     const runId = await cache.startRun({
       category: "filings",
       assetId: AssetIdUtil.build({ market: filing.market, assetType: filing.asset_type, code: filing.ticker }),
@@ -386,7 +413,7 @@ export class LoaderService implements LoaderPort {
     }
   }
 
-  private async fetchAndSplit(filing: FilingRow): Promise<DownloadOutcome> {
+  private async fetchAndSplit(filing: FilingRow, stop: AbortSignal): Promise<DownloadOutcome> {
     try {
       if (filing.url === null || filing.url === "") {
         throw new Error(`the CVM file gives no link for this ${filing.filing_type} filing, so its document cannot be read`);
@@ -395,9 +422,16 @@ export class LoaderService implements LoaderPort {
       const url: string = filing.url;
       // Why: the download and the extraction of one filing hold one slot of the queue, so the number of filings read at once is the limit too.
       const extracted = await this.workQueue.run(async () => {
+        // Why: a filing that waited for its slot checks the stop again, so it downloads nothing once another filing of the load has failed.
+        if (stop.aborted) {
+          return undefined;
+        }
         const fetched = await provider.fetchDocument(url);
         return { bytes: fetched, document: await DocumentTextService.extract(fetched, this.pdfTools) };
       });
+      if (extracted === undefined) {
+        return { hash: "", chunks: [], pagesWithoutText: 0, isNotStarted: true };
+      }
       // Why: nothing is written before the download, the size check and the extraction have all succeeded, so a refused document leaves the store as it was.
       const hash = createHash("sha256").update(extracted.bytes).digest("hex");
       return {

@@ -80,6 +80,7 @@ export type DownloadOutcome = {
   pagesWithoutText: number;
   skippedAttachments?: number;
   errorMessage?: string;
+  isNotStarted?: true;
 };
 
 export type SqlScope = {

@@ -33,3 +33,7 @@ A slot held around a whole load would wait for the loads it needs: with one slot
 - A limit per vendor: the rules differ by vendor, and the first thing to protect is the machine that runs the server. A per-vendor limit can be added later on top of this queue.
 - A hand-written queue instead of `p-queue`: the library is small, tested, MIT and does one thing; a local one would need the same tests.
 - Holding a slot for a whole load: deadlocks as described above.
+
+## Addendum: a filing that throws stops the others
+
+A download that fails is reported on its own entry, and the other filings of the query still load (issue #27). A filing that throws instead (a store error, outside the download) rejects the query; the filings that have not started their download stop too, and they leave no run in the store, so they do not count as failures. The filings already downloading finish. The check is made when a filing gets its slot, so a filing that waited does not download after the load has failed.

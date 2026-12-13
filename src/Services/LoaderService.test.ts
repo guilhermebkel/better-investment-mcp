@@ -809,6 +809,65 @@ describe("LoaderService.ensure()", () => {
       });
     });
 
+    describe("when a filing throws while another filing waits for its download slot", () => {
+      const STORE_ERROR = "the store cannot answer";
+      const FIRST_URL = "https://www.rad.cvm.gov.br/ENET/stop-first";
+      const SECOND_URL = "https://www.rad.cvm.gov.br/ENET/stop-second";
+      const THIRD_URL = "https://www.rad.cvm.gov.br/ENET/stop-third";
+
+      const loadWithThrowingThird = async (): Promise<void> => {
+        fileRows = [
+          buildFilingRow("f-first", "material_fact", FIRST_URL),
+          buildFilingRow("f-second", "material_fact", SECOND_URL),
+          buildFilingRow("f-third", "material_fact", THIRD_URL),
+        ];
+        let openDownload: () => void = () => undefined;
+        const downloadGate = new Promise<void>((resolve) => {
+          openDownload = resolve;
+        });
+        documents.fetchDocument = async (url: string) => {
+          documents.requested.push(url);
+          if (url === FIRST_URL) {
+            await downloadGate;
+          }
+          return documentBytes();
+        };
+        const isFresh = store.cache.isFreshFiling.bind(store.cache);
+        const isFreshSpy = vi.spyOn(store.cache, "isFreshFiling").mockImplementation(async (filingId: string) => {
+          if (filingId !== "f-third") {
+            return isFresh(filingId);
+          }
+          // Why: the third filing throws only after the first download has started, so the second one is waiting for the one slot.
+          await vi.waitFor(() => {
+            expect(documents.requested).toHaveLength(1);
+          });
+          throw new Error(STORE_ERROR);
+        });
+
+        const loading = buildLoader(buildLoadRuntimeFixture(1)).ensure([PETR4_FILING]);
+        await expect(loading).rejects.toThrow(STORE_ERROR);
+        openDownload();
+        await vi.waitFor(async () => {
+          const rows = await store.writer.readRows("SELECT CAST(count(*) AS INTEGER) AS total FROM load_runs WHERE filing_id = 'f-first' AND finished_at IS NOT NULL");
+          expect(rows).toStrictEqual([{ total: 1 }]);
+        });
+        isFreshSpy.mockRestore();
+      };
+
+      it("downloads only the filing that had started", async () => {
+        await loadWithThrowingThird();
+
+        expect(documents.requested).toStrictEqual([FIRST_URL]);
+      });
+
+      it("leaves no run for the filing that did not start, so it does not count as a failure", async () => {
+        await loadWithThrowingThird();
+
+        const rows = await store.writer.readRows("SELECT CAST(count(*) AS INTEGER) AS total FROM load_runs WHERE filing_id = 'f-second'");
+        expect(rows).toStrictEqual([{ total: 0 }]);
+      });
+    });
+
     describe("when a document has more chunks than one insert batch", () => {
       // Why: a paragraph of 1.2 million characters is split into more than a thousand chunks, so the chunks take several batches (INSERT_BATCH_ROWS is 500).
       const LONG_HTML = `<html><body><p>${"lucro ".repeat(200_000)}</p></body></html>`;
