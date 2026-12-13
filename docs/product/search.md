@@ -11,7 +11,7 @@ A document is loaded only when a query asks for `asset_filing_chunks` with a `fi
 3. A filing that was downloaded within its expiry (`INVESTMENT_MCP_CACHE_TTL_SECONDS`) is not downloaded again; it is reported `fresh`.
 4. Otherwise the document is downloaded from `www.rad.cvm.gov.br` with a size limit of 100 MiB and a timeout of 60 seconds. A download that is too large, times out, or is not a PDF stores nothing and reports the error.
 5. The SHA-256 of the bytes is compared with `filings.file_hash`. If it is the same, the stored chunks are kept. If not, the chunks of the filing are replaced, and the hash is written, in one transaction.
-6. The full-text index is rebuilt once after the chunks change.
+6. The full-text index is rebuilt once per load that changed a document, and before a search when it is stale (ADR 0060).
 
 ## Text extraction
 
@@ -41,7 +41,7 @@ A document is loaded only when a query asks for `asset_filing_chunks` with a `fi
 
 ## The index
 
-- DuckDB's full-text extension (`fts`), with BM25 scoring. The index is built over the table `chunk_search`, which is `filing_id:seq` and the text of each chunk. It is dropped and built again after each load that changed a chunk.
+- DuckDB's full-text extension (`fts`), with BM25 scoring. The index is built over the table `chunk_search`, which is `filing_id:seq` and the text of each chunk. It is dropped and built again once per load that changed a document, and before a search finds it stale (ADR 0060).
 - Stemmer: Portuguese (Snowball, from DuckDB). Stop words: the list in `FullTextIndexService.ts`, stored in `pt_stopwords`.
 - Case and accents are ignored: `lucro` finds `Lucro`, and `líquido` finds `liquido`.
 - Numbers are kept as their digits: the index uses the ignore pattern `(\.|[^a-z0-9])+`, so `25` is a token, `12%` gives `12`, and `0,30` gives two tokens, `0` and `30`. The default DuckDB pattern drops digits, which is why this one is set.

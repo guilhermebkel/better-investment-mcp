@@ -92,7 +92,7 @@ A document a company or fund delivers to the regulator: a quarterly report (ITR)
 A piece of the text of a filing with its section and page, searchable by full text.
 
 **Full-text index**:
-The BM25 index over the chunks, built with DuckDB's full-text extension after each load that changed a chunk. Rules in `docs/product/search.md`.
+The BM25 index over the chunks, built with DuckDB's full-text extension once per load that changed a document, and before a search that finds it stale (ADR 0060). Rules in `docs/product/search.md`.
 
 **ITR**, **DFP**, **FRE**:
 The quarterly report, the annual statement and the reference form (Formulário de Referência) of a listed company, as CVM publishes them.
@@ -189,3 +189,7 @@ _Avoid_: pool, semaphore
 **Heavy queue**:
 The queue of the heavy tools of the process (OCR of a scanned page, reading the tables of a PDF, a yfinance call): `INVESTMENT_MCP_HEAVY_CONCURRENCY` (1 by default) runs at once. Rule in `docs/adr/0059-heavy-tools-have-their-own-queue.md`.
 _Avoid_: heavy lock, pool
+
+**Write queue**:
+The one queue of the store's writes: `enqueueWrite` runs one write task at a time, and the statements sent outside a write task wait in it too, so no read sees a transaction that is still open. Rule in `docs/adr/0060-writes-share-one-queue-in-the-store.md`.
+_Avoid_: writer lock, write lock

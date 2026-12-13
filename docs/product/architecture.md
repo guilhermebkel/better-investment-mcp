@@ -20,6 +20,8 @@ The skeleton is built in issue #2, the final texts in issue #13.
 
 Missing data is downloaded and indexed into a temporary DuckDB file (`docs/adr/0004-no-tool-writes-to-the-outside-world.md`). The file lives in `INVESTMENT_MCP_CACHE_DIR` (default: the system temporary directory), and each load is valid for `INVESTMENT_MCP_CACHE_TTL_SECONDS` (default 86,400). Deleting the file loses nothing. Issue #3 builds it.
 
+The writes run one at a time in the store's write queue, and every statement outside a write waits in the same queue, so no read sees a transaction that is still open (ADR 0060). The full-text index is rebuilt once per load that changed a document, not once per document (ADR 0060).
+
 ## Asset identity
 
 An asset is `market:ticker` (`BR:PETR4`, `US:AAPL`), with an `asset_type` in `stock`, `fii`, `fund`, `etf` or `bdr`.
