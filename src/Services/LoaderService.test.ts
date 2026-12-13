@@ -20,6 +20,19 @@ import type { LoadRuntime } from "@/Protocols/LoaderProtocol.ts";
 import type { DatabasePort } from "@/Protocols/DatabaseProtocol.ts";
 import { FullTextIndexService } from "@/Services/FullTextIndexService.ts";
 const START_MS = Date.parse("2026-11-08T12:00:00Z");
+
+type Gate = {
+  promise: Promise<void>;
+  open: () => void;
+};
+
+const buildGate = (): Gate => {
+  let open: () => void = () => undefined;
+  const promise = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { promise, open };
+};
 const TTL_SECONDS = 60;
 const TEMP_PREFIX = join(tmpdir(), "loader-test-");
 const PRIMARY_SETTING = "BR:primary";
@@ -824,24 +837,26 @@ describe("LoaderService.ensure()", () => {
 
     describe("when a filing throws while another filing waits for its download slot", () => {
       const STORE_ERROR = "the store cannot answer";
+      const FIRST_LOAD_KEY = "documents:f-first";
+      const SECOND_LOAD_KEY = "documents:f-second";
       const FIRST_URL = "https://www.rad.cvm.gov.br/ENET/stop-first";
       const SECOND_URL = "https://www.rad.cvm.gov.br/ENET/stop-second";
       const THIRD_URL = "https://www.rad.cvm.gov.br/ENET/stop-third";
 
       const loadWithThrowingThird = async (): Promise<void> => {
+        // Why: the test waits for explicit events (a load reached, a load settled), never for a time: a PDF is read by a Python subprocess, whose start takes a variable time.
         fileRows = [
           buildFilingRow("f-first", "material_fact", FIRST_URL),
           buildFilingRow("f-second", "material_fact", SECOND_URL),
           buildFilingRow("f-third", "material_fact", THIRD_URL),
         ];
-        let openDownload: () => void = () => undefined;
-        const downloadGate = new Promise<void>((resolve) => {
-          openDownload = resolve;
-        });
+        const firstStarted = buildGate();
+        const downloadGate = buildGate();
         documents.fetchDocument = async (url: string) => {
           documents.requested.push(url);
           if (url === FIRST_URL) {
-            await downloadGate;
+            firstStarted.open();
+            await downloadGate.promise;
           }
           return documentBytes();
         };
@@ -851,20 +866,30 @@ describe("LoaderService.ensure()", () => {
             return isFresh(filingId);
           }
           // Why: the third filing throws only after the first download has started, so the second one is waiting for the one slot.
-          await vi.waitFor(() => {
-            expect(documents.requested).toHaveLength(1);
-          });
+          await firstStarted.promise;
           throw new Error(STORE_ERROR);
+        });
+        // Why: a filing's load settling is the explicit end of what it does (a download, a run, or nothing); the loads are followed by their key, because the list of the filings is a load too.
+        const firstReached = buildGate();
+        const secondReached = buildGate();
+        const keyToReached = new Map<string, Gate>([[FIRST_LOAD_KEY, firstReached], [SECOND_LOAD_KEY, secondReached]]);
+        const keyToSettled = new Map<string, Promise<void>>();
+        const runOnce = store.cache.runOnce.bind(store.cache);
+        const runOnceSpy = vi.spyOn(store.cache, "runOnce").mockImplementation((key: string, load) => {
+          const started = runOnce(key, load);
+          keyToSettled.set(key, started.then(() => undefined, () => undefined));
+          keyToReached.get(key)?.open();
+          return started;
         });
 
         const loading = buildLoader(buildLoadRuntimeFixture(1)).ensure([PETR4_FILING]);
         await expect(loading).rejects.toThrow(STORE_ERROR);
-        openDownload();
-        await vi.waitFor(async () => {
-          const rows = await store.writer.readRows("SELECT CAST(count(*) AS INTEGER) AS total FROM load_runs WHERE filing_id = 'f-first' AND finished_at IS NOT NULL");
-          expect(rows).toStrictEqual([{ total: 1 }]);
-        });
+        downloadGate.open();
+        await firstReached.promise;
+        await secondReached.promise;
+        await Promise.all(keyToSettled.values());
         isFreshSpy.mockRestore();
+        runOnceSpy.mockRestore();
       };
 
       it("downloads only the filing that had started", async () => {
