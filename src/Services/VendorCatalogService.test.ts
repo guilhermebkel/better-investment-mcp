@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { buildHeavyQueueFixture } from "@/Testing/LoadRuntimeFixture.ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FallbackHttpAdapter } from "@/Adapters/Browser/FallbackHttpAdapter.ts";
@@ -9,6 +10,7 @@ import { IbgeSectorAdapter } from "@/Adapters/Ibge/IbgeSectorAdapter.ts";
 import { RawEnvSchema } from "@/Schemas/EnvSchema.ts";
 import { VendorCatalogService } from "@/Services/VendorCatalogService.ts";
 import { FakeBrowser } from "@/Testing/FakeBrowser.ts";
+const CACHE_DIR_FAKE = "/cache-fake";
 
 const STATUS_INVEST_FII_URL = "https://statusinvest.com.br/fii/getcaixa?code=KNRI11&type=0";
 
@@ -52,7 +54,7 @@ describe("VendorCatalogService.buildStatusInvestHttp()", () => {
       const browser = FakeBrowser.build();
       const env = RawEnvSchema.parse({
         INVESTMENT_MCP_BROWSER: "on",
-        INVESTMENT_MCP_CACHE_DIR: "/cache-fake",
+        INVESTMENT_MCP_CACHE_DIR: CACHE_DIR_FAKE,
         INVESTMENT_MCP_BROWSER_EXECUTABLE_PATH: "/usr/bin/chromium",
         INVESTMENT_MCP_BROWSER_ARGS: "--no-sandbox, --disable-dev-shm-usage",
       });
@@ -71,11 +73,29 @@ describe("VendorCatalogService.buildStatusInvestHttp()", () => {
   });
 });
 
+const CONFIGURED_PYTHON = join(import.meta.dirname, "..", "Testing", "fixtures", "yfinance", "configured-python.sh");
+
 describe("VendorCatalogService.buildRuntime()", () => {
+  describe("when INVESTMENT_MCP_PYTHON names the python of the yfinance library", () => {
+    it("reads the quotes of yfinance with that python", async () => {
+      const env = RawEnvSchema.parse({
+        INVESTMENT_MCP_PYTHON: CONFIGURED_PYTHON,
+        INVESTMENT_MCP_CACHE_DIR: CACHE_DIR_FAKE,
+      });
+      const runtime = VendorCatalogService.buildRuntime(env, buildHeavyQueueFixture());
+
+      const request = { market: "BR", ticker: "PETR4", assetType: "stock" } as const;
+      const result = await runtime.catalog.quotes.yfinance?.fetchTables(request);
+
+      expect(result?.tables.asset).toMatchObject([{ name: "Configured Python S.A." }]);
+      await runtime.close();
+    });
+  });
+
   describe("when the browser was used", () => {
     it("closes the browser session on close()", async () => {
       const browser = FakeBrowser.build({ titles: ["StatusInvest"] });
-      const env = RawEnvSchema.parse({ INVESTMENT_MCP_BROWSER: "on", INVESTMENT_MCP_CACHE_DIR: "/cache-fake" });
+      const env = RawEnvSchema.parse({ INVESTMENT_MCP_BROWSER: "on", INVESTMENT_MCP_CACHE_DIR: CACHE_DIR_FAKE });
       const runtime = VendorCatalogService.buildRuntime(env, buildHeavyQueueFixture(), browser.launcher);
 
       const statusInvest = runtime.catalog.fund_data.statusinvest;

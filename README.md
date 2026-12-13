@@ -206,7 +206,7 @@ Every setting is an environment variable. The server reads them once at start an
 | `INVESTMENT_MCP_LOAD_CONCURRENCY` | `4` | How many provider calls run at once, across all queries. Loads past this number wait their turn in one queue (ADR 0058). |
 | `INVESTMENT_MCP_HEAVY_CONCURRENCY` | `1` | How many heavy tools run at once: the OCR of a scanned page, the reading of a PDF's tables and a yfinance call. Others wait their turn (ADR 0059). |
 | `INVESTMENT_MCP_OCRMYPDF` | `ocrmypdf` | The OCRmyPDF command that reads the scanned pages of a filing, used by default when installed (`pnpm ensure-deps` installs it with Tesseract and its `por` language). When it is missing, scanned pages stay without text. |
-| `INVESTMENT_MCP_PYTHON` | `python3` | The Python that reads the tables of a PDF (`pip install pymupdf`). When PyMuPDF is missing, tables are not read. |
+| `INVESTMENT_MCP_PYTHON` | `python3` | The Python that reads the tables of a PDF (`pip install pymupdf`) and runs the yfinance library (`pip install yfinance`). When a library is missing, the load that needs it names the install command. |
 | `INVESTMENT_MCP_TRANSPORT` | `stdio` | `stdio`: the client starts the server and talks over stdin and stdout. `http`: the server listens for MCP clients at `/mcp`, on the address and port below. |
 | `INVESTMENT_MCP_HTTP_HOST` | `127.0.0.1` | The address HTTP mode listens on. Use `0.0.0.0` only inside a container, behind a reverse proxy with TLS. |
 | `INVESTMENT_MCP_HTTP_PORT` | `3100` | The port HTTP mode listens on. |
@@ -293,7 +293,7 @@ The default Docker image has no browser; the variant that has one is described b
 | B3 listing and COTAHIST | CNPJ and ISIN of a ticker; daily quotes of the current and the previous year | Public site routes. The COTAHIST file is about 90 MB per year, so its first load takes minutes. |
 | CVM company and fund files | company registry (sector), the IR site, activity and previous legal name of a stock (FCA form), fund registry, daily quota and holdings | Open data. |
 | CVM FRE, VLMO and CGVN | reference form, securities holdings and governance rows of a company, by section, date and version | Open data. Each yearly zip is streamed; the last three years are read. |
-| yfinance (Python library) | quotes, dividends and splits, as an alternative to Yahoo | Needs `python3` and `pip install yfinance` on the machine; the Docker image already has both. Unofficial. |
+| yfinance (Python library) | quotes, dividends and splits, as an alternative to Yahoo | Needs the Python of `INVESTMENT_MCP_PYTHON` (default `python3`) with `pip install yfinance` on the machine; the Docker image already has both. Unofficial. |
 | StatusInvest | fundamentals, FII monthly data | Plain requests from some clients and addresses get a Cloudflare challenge (HTTP 403). After a 403 it is read through a local browser when one is installed (`INVESTMENT_MCP_BROWSER=auto`, the default; ADR 0048). |
 | CVM | filings list (IPE) | Open data. A ticker needs a CNPJ link that no source gives yet. |
 | CVM | ITR, DFP, Formulário de Referência | Built (issue #11). Open data; each yearly zip is streamed. |

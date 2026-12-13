@@ -1,8 +1,11 @@
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { YfinanceAdapter } from "@/Adapters/Yfinance/YfinanceAdapter.ts";
 import { WorkQueueService } from "@/Services/WorkQueueService.ts";
 import { buildHeavyQueueFixture } from "@/Testing/LoadRuntimeFixture.ts";
 const PETR4_ASSET = "BR:stock:PETR4";
+const CONFIGURED_PYTHON = join(import.meta.dirname, "..", "..", "Testing", "fixtures", "yfinance", "configured-python.sh");
+const MISSING_PYTHON = "definitely-not-installed-here";
 const QUOTE_DAY = "2026-11-02";
 const EX_DAY = "2026-10-15";
 const COMPANY_NAME = "Petroleo Brasileiro S.A.";
@@ -20,9 +23,28 @@ const ANSWER = JSON.stringify({
   name: COMPANY_NAME,
 });
 
-const buildAdapter = (answer: string, symbols: string[] = []): YfinanceAdapter<"quotes"> => new YfinanceAdapter("quotes", buildHeavyQueueFixture(), (symbol) => {
-  symbols.push(symbol);
-  return Promise.resolve(answer);
+const buildAdapter = (answer: string, symbols: string[] = []): YfinanceAdapter<"quotes"> => new YfinanceAdapter("quotes", {
+  workQueue: buildHeavyQueueFixture(),
+  run: (symbol) => {
+    symbols.push(symbol);
+    return Promise.resolve(answer);
+  },
+});
+
+describe("YfinanceAdapter.runPython()", () => {
+  it("runs the program that the python option names", async () => {
+    const adapter = new YfinanceAdapter("quotes", { workQueue: buildHeavyQueueFixture(), python: CONFIGURED_PYTHON });
+
+    const result = await adapter.fetchTables({ market: "BR", ticker: "PETR4", assetType: "stock" });
+
+    expect(result.tables.asset).toMatchObject([{ name: "Configured Python S.A." }]);
+  });
+
+  it("names the symbol and fails when the program it names is missing", async () => {
+    const adapter = new YfinanceAdapter("quotes", { workQueue: buildHeavyQueueFixture(), python: MISSING_PYTHON });
+
+    await expect(adapter.fetchTables({ market: "BR", ticker: "PETR4", assetType: "stock" })).rejects.toThrow("yfinance failed for PETR4.SA");
+  });
 });
 
 describe("YfinanceAdapter.fetchTables()", () => {
@@ -109,10 +131,13 @@ describe("YfinanceAdapter.fetchTables()", () => {
       const gate = new Promise<void>((resolve) => {
         openGate = resolve;
       });
-      const adapter = new YfinanceAdapter("quotes", new WorkQueueService(1), async (symbol) => {
-        started.push(symbol);
-        await gate;
-        return ANSWER;
+      const adapter = new YfinanceAdapter("quotes", {
+        workQueue: new WorkQueueService(1),
+        run: async (symbol) => {
+          started.push(symbol);
+          await gate;
+          return ANSWER;
+        },
       });
 
       const first = adapter.fetchTables({ market: "BR", ticker: "PETR4", assetType: "stock" });
@@ -129,11 +154,14 @@ describe("YfinanceAdapter.fetchTables()", () => {
     });
 
     it("gives the slot back when the library fails, so the next ticker is read", async () => {
-      const adapter = new YfinanceAdapter("quotes", new WorkQueueService(1), (symbol) => {
-        if (symbol === "PETR4.SA") {
-          return Promise.reject(new Error("yfinance failed"));
-        }
-        return Promise.resolve(ANSWER);
+      const adapter = new YfinanceAdapter("quotes", {
+        workQueue: new WorkQueueService(1),
+        run: (symbol) => {
+          if (symbol === "PETR4.SA") {
+            return Promise.reject(new Error("yfinance failed"));
+          }
+          return Promise.resolve(ANSWER);
+        },
       });
 
       await expect(adapter.fetchTables({ market: "BR", ticker: "PETR4", assetType: "stock" })).rejects.toThrow("yfinance failed");

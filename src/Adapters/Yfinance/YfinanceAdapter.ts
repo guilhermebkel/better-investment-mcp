@@ -1,11 +1,13 @@
 import { execFile } from "node:child_process";
 import type { ProviderPort, ProviderRequest, ProviderResult, ProviderRow, TableToRows } from "@/Protocols/ProviderProtocol.ts";
 import type { WorkQueuePort } from "@/Protocols/WorkQueueProtocol.ts";
+import type { YfinanceOptions } from "@/Protocols/YfinanceProtocol.ts";
 import { YfinanceSchema } from "@/Schemas/YfinanceSchema.ts";
 import { PeriodService } from "@/Services/PeriodService.ts";
 import { QualityFlagService } from "@/Services/QualityFlagService.ts";
 import { AssetIdUtil } from "@/Utils/AssetIdUtil.ts";
 
+const DEFAULT_PYTHON = "python3";
 const PYTHON_TIMEOUT_MS = 180_000;
 const BYTES_PER_MIB = 1_048_576;
 const MAX_OUTPUT_MIB = 256;
@@ -58,14 +60,12 @@ export class YfinanceAdapter<Category extends "quotes" | "dividends"> implements
   private readonly workQueue: WorkQueuePort;
   private readonly run: (symbol: string) => Promise<string>;
 
-  constructor(
-    category: Category,
-    workQueue: WorkQueuePort,
-    run: (symbol: string) => Promise<string> = (symbol) => YfinanceAdapter.runPython(symbol),
-  ) {
+  constructor(category: Category, options: YfinanceOptions) {
     this.category = category;
-    this.workQueue = workQueue;
-    this.run = run;
+    this.workQueue = options.workQueue;
+    // Why: the Python is the one INVESTMENT_MCP_PYTHON names, read the same way as the PDF tools (ADR 0059); a test replaces the whole run.
+    const python = options.python ?? DEFAULT_PYTHON;
+    this.run = options.run ?? ((symbol) => YfinanceAdapter.runPython(python, symbol));
   }
 
   async fetchTables(request: ProviderRequest): Promise<ProviderResult> {
@@ -141,11 +141,11 @@ export class YfinanceAdapter<Category extends "quotes" | "dividends"> implements
     };
   }
 
-  static runPython(symbol: string): Promise<string> {
+  static runPython(python: string, symbol: string): Promise<string> {
     // Why: a missing library is named with the install command, so the operator sees the fix rather than a raw stack.
     return new Promise((resolve, reject) => {
       execFile(
-        "python3",
+        python,
         ["-I", "-c", SCRIPT, symbol],
         { timeout: PYTHON_TIMEOUT_MS, maxBuffer: MAX_OUTPUT_BYTES },
         (error, stdout, stderr) => {
@@ -154,7 +154,7 @@ export class YfinanceAdapter<Category extends "quotes" | "dividends"> implements
             return;
           }
           const message = stderr.includes(MISSING_MODULE)
-            ? "yfinance is not installed for python3; run: pip install yfinance"
+            ? `yfinance is not installed for ${python}; run: pip install yfinance`
             : `yfinance failed for ${symbol}: ${error.message.slice(0, MAX_MESSAGE_LENGTH)}`;
           reject(new Error(message, { cause: error }));
         },

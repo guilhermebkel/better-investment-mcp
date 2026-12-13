@@ -93,7 +93,7 @@ describe("CVM registry and fund adapters against the live files", () => {
 
 describe("YfinanceAdapter against the live library", () => {
   it("returns the price history and the name of PETR4", async () => {
-    const adapter = new YfinanceAdapter("quotes", buildHeavyQueueFixture());
+    const adapter = new YfinanceAdapter("quotes", { workQueue: buildHeavyQueueFixture() });
 
     const result = await adapter.fetchTables({ market: BR, ticker: "PETR4", assetType: "stock" });
 

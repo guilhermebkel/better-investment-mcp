@@ -181,10 +181,13 @@ export class VendorCatalogService {
       ...ProviderRegistryService.buildEmptyCatalog(),
       quotes: {
         yahoo: new YahooAdapter("quotes", yahooHttp),
-        yfinance: new YfinanceAdapter("quotes", heavyQueue),
+        yfinance: new YfinanceAdapter("quotes", { workQueue: heavyQueue, python: env.INVESTMENT_MCP_PYTHON }),
         b3: new B3CotahistAdapter(b3CotahistHttp),
       },
-      dividends: { yahoo: new YahooAdapter("dividends", yahooHttp), yfinance: new YfinanceAdapter("dividends", heavyQueue) },
+      dividends: {
+        yahoo: new YahooAdapter("dividends", yahooHttp),
+        yfinance: new YfinanceAdapter("dividends", { workQueue: heavyQueue, python: env.INVESTMENT_MCP_PYTHON }),
+      },
       fundamentals: { statusinvest: new StatusInvestAdapter("fundamentals", statusInvestHttp) },
       fund_data: {
         statusinvest: new StatusInvestAdapter("fund_data", statusInvestHttp),
