@@ -594,6 +594,19 @@ describe("LoaderService.ensure()", () => {
       expect(entry?.error).toContain("no provider serves US quotes");
       expect(primary.calls).toBe(0);
     });
+
+    it("counts each refusal in the failure window, so the load is refused after the limit", async () => {
+      const loader = buildLoader(PRIMARY_SETTING);
+      const unserved: Requirement = { ...PETR4, market: "US", ticker: "AAPL" };
+
+      await loader.ensure([unserved]);
+      await loader.ensure([unserved]);
+      const [third] = await loader.ensure([unserved]);
+      const [fourth] = await loader.ensure([unserved]);
+
+      expect(third?.error).toContain("no provider serves US quotes");
+      expect(fourth?.error).toBe("the load failed 3 times in the last 60 minutes; it is not tried again until then");
+    });
   });
   describe("documents", () => {
     let filings: ProviderRequest[];

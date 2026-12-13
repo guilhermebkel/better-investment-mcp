@@ -51,6 +51,8 @@ export class LoaderService implements LoaderPort {
   static readonly FAILURE_WINDOW_MS = FAILURE_WINDOW_MINUTES * MS_PER_MINUTE;
   static readonly INSERT_BATCH_ROWS = 500;
   static readonly STOPPED_FILING_ERROR = "not started: another filing of this load failed";
+  // Why: the source of a load that no provider serves; it names no vendor, so the run says that none answered.
+  static readonly NO_PROVIDER_SOURCE = "none";
   // Why: the categories whose rows the derived metrics are computed from; a load of one of them rewrites the derived rows of its asset.
   static readonly DERIVED_SOURCE_CATEGORIES: ReadonlySet<CacheCategory> = new Set<CacheCategory>(["statements"]);
   static readonly WRITABLE_TABLES: ReadonlySet<string> = new Set(Object.keys(SqlGuardService.TABLE_TO_FILTERS));
@@ -246,7 +248,7 @@ export class LoaderService implements LoaderPort {
       // Why: the provider is called before anything is written, so a failed call leaves the rows of the previous load in place.
       resolved = this.registry.resolve(requirement.category, requirement.market, requirement.assetType);
     } catch (error) {
-      return { rowsWritten: 0, isFallback: false, errorMessage: LoaderService.describe(error) };
+      return this.recordUnservedLoad(requirement, window, LoaderService.describe(error));
     }
     const fetched = await this.fetchWithFallback(resolved, requirement, window);
     if (LoaderService.isFundamentalFallbackDue(requirement, fetched)) {
@@ -531,6 +533,22 @@ export class LoaderService implements LoaderPort {
       url: typeof row.url === "string" ? row.url : null,
       file_hash: typeof row.file_hash === "string" ? row.file_hash : null,
     }));
+  }
+
+  private async recordUnservedLoad(
+    requirement: Requirement,
+    window: PeriodWindow | undefined,
+    errorMessage: string,
+  ): Promise<CacheLoadResult> {
+    // Why: a load that no provider serves is a failure of the window too; its run is recorded with the error, so repeated asks are refused after the limit.
+    const runId = await this.store.cache.startRun({
+      category: requirement.category,
+      assetId: LoaderService.buildAssetId(requirement),
+      source: LoaderService.NO_PROVIDER_SOURCE,
+      ...(window === undefined ? {} : { period: window }),
+    });
+    await this.store.cache.finishRun(runId, { rowsRead: 0, errorMessage });
+    return { rowsWritten: 0, isFallback: false, errorMessage };
   }
 
   private async fetchWithFallback(

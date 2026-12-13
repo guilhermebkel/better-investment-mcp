@@ -13,6 +13,7 @@ const TEMP_PREFIX = join(tmpdir(), "cache-service-test-");
 const LOCK_TEMP_PREFIX = join(tmpdir(), "cache-lock-test-");
 
 const PETR4_ASSET = "BR:stock:PETR4";
+const ONE_HOUR_MS = 3_600_000;
 const PETR4_KEY = "quotes:BR:stock:PETR4";
 
 describe("CacheService.isFresh()", () => {
@@ -157,5 +158,48 @@ describe("CacheService.closeInterruptedRuns()", () => {
     rmSync(directory, { recursive: true, force: true });
 
     expect(rows).toStrictEqual([{ error: "interrupted: the server stopped before the load finished", finished: "true" }]);
+  });
+});
+
+describe("CacheService.countRecentFailures()", () => {
+  let directory: string;
+  let store: StoreService;
+  const since = new Date(START_MS - ONE_HOUR_MS);
+
+  beforeEach(async () => {
+    directory = mkdtempSync(TEMP_PREFIX);
+    vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    store = await StoreService.open(
+      { INVESTMENT_MCP_LOG_LEVEL: "info", INVESTMENT_MCP_CACHE_DIR: directory, INVESTMENT_MCP_CACHE_TTL_SECONDS: TTL_SECONDS },
+      () => START_MS,
+    );
+  });
+
+  afterEach(() => {
+    store.close();
+    vi.restoreAllMocks();
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  describe("when a run was interrupted by a restart", () => {
+    it("does not count it as a failure", async () => {
+      await store.cache.startRun({ category: "quotes", assetId: PETR4_ASSET, source: "yahoo" });
+      await store.cache.closeInterruptedRuns();
+      const closed = await store.writer.readRows("SELECT CAST(count(*) AS INTEGER) AS total FROM load_runs WHERE error IS NOT NULL");
+      expect(closed).toStrictEqual([{ total: 1 }]);
+
+      expect(await store.cache.countRecentFailures("quotes", PETR4_ASSET, since)).toBe(0);
+    });
+  });
+
+  describe("when a run failed with an error", () => {
+    it("counts it, also when an interrupted run is beside it", async () => {
+      await store.cache.startRun({ category: "quotes", assetId: PETR4_ASSET, source: "yahoo" });
+      await store.cache.closeInterruptedRuns();
+      const runId = await store.cache.startRun({ category: "quotes", assetId: PETR4_ASSET, source: "yahoo" });
+      await store.cache.finishRun(runId, { rowsRead: 0, errorMessage: "yahoo failed (HttpRefusedError): HTTP 403" });
+
+      expect(await store.cache.countRecentFailures("quotes", PETR4_ASSET, since)).toBe(1);
+    });
   });
 });

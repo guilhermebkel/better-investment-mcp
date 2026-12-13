@@ -5,6 +5,8 @@ import type { PeriodWindow } from "@/Protocols/PeriodProtocol.ts";
 import { FreshRunRowsSchema, SourceRowsSchema } from "@/Schemas/CacheSchema.ts";
 
 export class CacheService {
+  // Why: a run that was open when the server stopped is closed with this error; it is not a failure of its source, so the failure window does not count it.
+  static readonly INTERRUPTED_ERROR = "interrupted: the server stopped before the load finished";
   private readonly writer: DatabasePort;
   private readonly nowMs: () => number;
   private readonly ttlMs: number;
@@ -35,7 +37,7 @@ export class CacheService {
     if (total > 0) {
       await this.writer.run(
         "UPDATE load_runs SET finished_at = CAST(? AS TIMESTAMPTZ), error = ? WHERE finished_at IS NULL",
-        [new Date(this.nowMs()).toISOString(), "interrupted: the server stopped before the load finished"],
+        [new Date(this.nowMs()).toISOString(), CacheService.INTERRUPTED_ERROR],
       );
     }
     return total;
@@ -63,16 +65,16 @@ export class CacheService {
 
   async countRecentFailures(category: CacheCategory, assetId: string, since: Date): Promise<number> {
     const rows = await this.writer.readRows(
-      "SELECT CAST(count(*) AS INTEGER) AS freshRunCount FROM load_runs WHERE category = ? AND asset_id = ? AND error IS NOT NULL AND started_at >= CAST(? AS TIMESTAMPTZ)",
-      [category, assetId, this.formatIso(since.getTime())],
+      "SELECT CAST(count(*) AS INTEGER) AS freshRunCount FROM load_runs WHERE category = ? AND asset_id = ? AND error IS NOT NULL AND error <> ? AND started_at >= CAST(? AS TIMESTAMPTZ)",
+      [category, assetId, CacheService.INTERRUPTED_ERROR, this.formatIso(since.getTime())],
     );
     return CacheService.readFreshRunCount(rows);
   }
 
   async countRecentFilingFailures(filingId: string, since: Date): Promise<number> {
     const rows = await this.writer.readRows(
-      "SELECT CAST(count(*) AS INTEGER) AS freshRunCount FROM load_runs WHERE category = 'documents' AND filing_id = ? AND error IS NOT NULL AND started_at >= CAST(? AS TIMESTAMPTZ)",
-      [filingId, this.formatIso(since.getTime())],
+      "SELECT CAST(count(*) AS INTEGER) AS freshRunCount FROM load_runs WHERE category = 'documents' AND filing_id = ? AND error IS NOT NULL AND error <> ? AND started_at >= CAST(? AS TIMESTAMPTZ)",
+      [filingId, CacheService.INTERRUPTED_ERROR, this.formatIso(since.getTime())],
     );
     return CacheService.readFreshRunCount(rows);
   }
