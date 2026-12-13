@@ -1,7 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CallbackAdapter } from "@/Adapters/Callback/CallbackAdapter.ts";
+import { PdfToolsAdapter } from "@/Adapters/Pdf/PdfToolsAdapter.ts";
 import type { Env } from "@/Protocols/EnvProtocol.ts";
-import { DEFAULT_BACKGROUND_AFTER_SECONDS, DEFAULT_LOAD_CONCURRENCY } from "@/Schemas/EnvSchema.ts";
+import type { LoadRuntime } from "@/Protocols/LoaderProtocol.ts";
+import { DEFAULT_BACKGROUND_AFTER_SECONDS, DEFAULT_HEAVY_CONCURRENCY, DEFAULT_LOAD_CONCURRENCY } from "@/Schemas/EnvSchema.ts";
 import { StoreColumnRowsSchema } from "@/Schemas/GetGuideSchema.ts";
 import { LoadJobService } from "@/Services/LoadJobService.ts";
 import { LoaderService } from "@/Services/LoaderService.ts";
@@ -23,11 +25,16 @@ export class McpRuntimeSurface {
   }> {
     // Why: the store, the providers and the load jobs are opened once per process, and every MCP server (one per HTTP session) shares them.
     const store = await StoreService.open(env);
-    const vendors = VendorCatalogService.buildRuntime(env);
+    // Why: one heavy queue for the heavy tools of the process (OCR, table reading, yfinance), so their runs are limited together (ADR 0059).
+    const heavyQueue = new WorkQueueService(env.INVESTMENT_MCP_HEAVY_CONCURRENCY ?? DEFAULT_HEAVY_CONCURRENCY);
+    const vendors = VendorCatalogService.buildRuntime(env, heavyQueue);
     const registry = new ProviderRegistryService(env, vendors.catalog);
     // Why: one queue for every load of the process, so the limit holds across the queries that run at once (ADR 0058).
-    const workQueue = new WorkQueueService(env.INVESTMENT_MCP_LOAD_CONCURRENCY ?? DEFAULT_LOAD_CONCURRENCY);
-    const loader = new LoaderService(store, registry, workQueue);
+    const runtime: LoadRuntime = {
+      queue: new WorkQueueService(env.INVESTMENT_MCP_LOAD_CONCURRENCY ?? DEFAULT_LOAD_CONCURRENCY),
+      pdfTools: PdfToolsAdapter.readFromEnvironment(heavyQueue),
+    };
+    const loader = new LoaderService(store, registry, runtime);
     const jobs = new LoadJobService(loader);
     const backgroundAfterSeconds = env.INVESTMENT_MCP_BACKGROUND_AFTER_SECONDS ?? DEFAULT_BACKGROUND_AFTER_SECONDS;
     const dependencies = {

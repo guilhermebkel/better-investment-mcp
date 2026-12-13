@@ -185,3 +185,7 @@ The id of a load in this server process, given by `query_sql` while the load run
 **Load queue**:
 The one queue all loads of the process share: at most `INVESTMENT_MCP_LOAD_CONCURRENCY` (4 by default) provider calls run at once, across all queries. A slot is held only around one provider call, or one document download and its extraction. Rule in `docs/adr/0058-loads-share-one-queue.md`.
 _Avoid_: pool, semaphore
+
+**Heavy queue**:
+The queue of the heavy tools of the process (OCR of a scanned page, reading the tables of a PDF, a yfinance call): `INVESTMENT_MCP_HEAVY_CONCURRENCY` (1 by default) runs at once. Rule in `docs/adr/0059-heavy-tools-have-their-own-queue.md`.
+_Avoid_: heavy lock, pool

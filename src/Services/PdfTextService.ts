@@ -1,5 +1,4 @@
 import { extractText } from "unpdf";
-import { PdfToolsAdapter } from "@/Adapters/Pdf/PdfToolsAdapter.ts";
 import type { ExtractedDocument, ExtractedSegment } from "@/Protocols/DocumentTextProtocol.ts";
 import type { PdfTable, PdfToolsPort } from "@/Protocols/PdfToolsProtocol.ts";
 import { TextUtil } from "@/Utils/TextUtil.ts";
@@ -9,10 +8,7 @@ const CELL_SEPARATOR = " | ";
 const ROW_SEPARATOR = " ; ";
 
 export class PdfTextService {
-  static async extract(
-    bytes: Uint8Array,
-    tools: PdfToolsPort = PdfToolsAdapter.readFromEnvironment(),
-  ): Promise<ExtractedDocument> {
+  static async extract(bytes: Uint8Array, tools: PdfToolsPort): Promise<ExtractedDocument> {
     const pages = await PdfTextService.readPages(bytes);
     // Why: a page with no text is a scanned image; OCR reads those pages, and a failure of OCR keeps the pages as they were, counted and reported.
     const textPages = pages.includes("") ? await PdfTextService.applyOcr(bytes, pages, tools) : pages;

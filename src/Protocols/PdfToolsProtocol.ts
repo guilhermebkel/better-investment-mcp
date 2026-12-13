@@ -1,3 +1,5 @@
+import type { WorkQueuePort } from "@/Protocols/WorkQueueProtocol.ts";
+
 export type PdfTable = {
   page: number;
   rows: string[][];
@@ -11,6 +13,7 @@ export type PdfToolsPort = {
 export type PdfToolsOptions = {
   python?: string;
   ocrmypdf?: string;
+  workQueue: WorkQueuePort;
 };
 
 export type RunResult = {

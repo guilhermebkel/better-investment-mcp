@@ -17,6 +17,8 @@ export const DEFAULT_BACKGROUND_AFTER_SECONDS = 10;
 
 // Why: the loads of all the queries share one queue (ADR 0058); four is the number of provider calls that run at once.
 export const DEFAULT_LOAD_CONCURRENCY = 4;
+// Why: the heavy tools (OCR, table reading, yfinance) run one at a time by default, each of them uses the CPU and the memory of a whole machine (ADR 0059).
+export const DEFAULT_HEAVY_CONCURRENCY = 1;
 
 export const DEFAULT_HTTP_HOST = "127.0.0.1";
 export const DEFAULT_HTTP_PORT = 3100;
@@ -70,6 +72,7 @@ export const RawEnvSchema: z.ZodType<Env> = z.object({
   INVESTMENT_MCP_CACHE_TTL_SECONDS: parsePositiveInteger("INVESTMENT_MCP_CACHE_TTL_SECONDS", DEFAULT_CACHE_TTL_SECONDS),
   INVESTMENT_MCP_BACKGROUND_AFTER_SECONDS: parsePositiveInteger("INVESTMENT_MCP_BACKGROUND_AFTER_SECONDS", DEFAULT_BACKGROUND_AFTER_SECONDS),
   INVESTMENT_MCP_LOAD_CONCURRENCY: parsePositiveInteger("INVESTMENT_MCP_LOAD_CONCURRENCY", DEFAULT_LOAD_CONCURRENCY),
+  INVESTMENT_MCP_HEAVY_CONCURRENCY: parsePositiveInteger("INVESTMENT_MCP_HEAVY_CONCURRENCY", DEFAULT_HEAVY_CONCURRENCY),
   INVESTMENT_MCP_PYTHON: OptionalTextSchema,
   INVESTMENT_MCP_OCRMYPDF: OptionalTextSchema,
   INVESTMENT_MCP_QUOTES_PROVIDER: OptionalTextSchema,

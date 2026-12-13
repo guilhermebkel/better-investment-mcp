@@ -1,3 +1,4 @@
+import type { WorkQueuePort } from "@/Protocols/WorkQueueProtocol.ts";
 import { BrowserHttpAdapter } from "@/Adapters/Browser/BrowserHttpAdapter.ts";
 import { FallbackHttpAdapter } from "@/Adapters/Browser/FallbackHttpAdapter.ts";
 import { ScopedBrowserHttpAdapter } from "@/Adapters/Browser/ScopedBrowserHttpAdapter.ts";
@@ -100,7 +101,7 @@ export class VendorCatalogService {
     };
   }
 
-  static buildRuntime(env: Env, launcher?: BrowserLauncherPort): VendorCatalogRuntime {
+  static buildRuntime(env: Env, heavyQueue: WorkQueuePort, launcher?: BrowserLauncherPort): VendorCatalogRuntime {
     // Why: the adapters are built here, in a service, because the entry points in src/Setup/ never import an adapter.
     const sharedBrowser = VendorCatalogService.buildSharedBrowser(env, launcher);
     const yahooHttp = new HttpAdapter({ allowedHosts: YahooAdapter.HOSTS, headers: YahooAdapter.HEADERS });
@@ -180,10 +181,10 @@ export class VendorCatalogService {
       ...ProviderRegistryService.buildEmptyCatalog(),
       quotes: {
         yahoo: new YahooAdapter("quotes", yahooHttp),
-        yfinance: new YfinanceAdapter("quotes"),
+        yfinance: new YfinanceAdapter("quotes", heavyQueue),
         b3: new B3CotahistAdapter(b3CotahistHttp),
       },
-      dividends: { yahoo: new YahooAdapter("dividends", yahooHttp), yfinance: new YfinanceAdapter("dividends") },
+      dividends: { yahoo: new YahooAdapter("dividends", yahooHttp), yfinance: new YfinanceAdapter("dividends", heavyQueue) },
       fundamentals: { statusinvest: new StatusInvestAdapter("fundamentals", statusInvestHttp) },
       fund_data: {
         statusinvest: new StatusInvestAdapter("fund_data", statusInvestHttp),

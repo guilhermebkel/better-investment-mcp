@@ -1,3 +1,4 @@
+import { buildHeavyQueueFixture } from "@/Testing/LoadRuntimeFixture.ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FallbackHttpAdapter } from "@/Adapters/Browser/FallbackHttpAdapter.ts";
 import { ScopedBrowserHttpAdapter } from "@/Adapters/Browser/ScopedBrowserHttpAdapter.ts";
@@ -75,7 +76,7 @@ describe("VendorCatalogService.buildRuntime()", () => {
     it("closes the browser session on close()", async () => {
       const browser = FakeBrowser.build({ titles: ["StatusInvest"] });
       const env = RawEnvSchema.parse({ INVESTMENT_MCP_BROWSER: "on", INVESTMENT_MCP_CACHE_DIR: "/cache-fake" });
-      const runtime = VendorCatalogService.buildRuntime(env, browser.launcher);
+      const runtime = VendorCatalogService.buildRuntime(env, buildHeavyQueueFixture(), browser.launcher);
 
       const statusInvest = runtime.catalog.fund_data.statusinvest;
       await expect(
@@ -93,7 +94,7 @@ describe("VendorCatalogService.buildRuntime()", () => {
     it("starts no browser and closes nothing on close()", async () => {
       const browser = FakeBrowser.build();
       const env = RawEnvSchema.parse({ INVESTMENT_MCP_BROWSER: "on" });
-      const runtime = VendorCatalogService.buildRuntime(env, browser.launcher);
+      const runtime = VendorCatalogService.buildRuntime(env, buildHeavyQueueFixture(), browser.launcher);
 
       await runtime.close();
 

@@ -1,5 +1,4 @@
-import { DEFAULT_LOAD_CONCURRENCY } from "@/Schemas/EnvSchema.ts";
-import { WorkQueueService } from "@/Services/WorkQueueService.ts";
+import { buildHeavyQueueFixture, buildLoadRuntimeFixture } from "@/Testing/LoadRuntimeFixture.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -74,10 +73,10 @@ describe("the fundamentals of WEGE3 for 2024 when StatusInvest refuses", () => {
     directories.push(directory);
     const fullEnv: Env = { ...env, INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_DIR: directory, INVESTMENT_MCP_CACHE_TTL_SECONDS: TTL_SECONDS };
     const store = await StoreService.open(fullEnv);
-    const vendors = VendorCatalogService.buildRuntime(fullEnv);
+    const vendors = VendorCatalogService.buildRuntime(fullEnv, buildHeavyQueueFixture());
     const catalog = catalogOverride === undefined ? vendors.catalog : catalogOverride(vendors.catalog);
     const registry = new ProviderRegistryService(fullEnv, catalog as typeof vendors.catalog);
-    const loader = new LoaderService(store, registry, new WorkQueueService(DEFAULT_LOAD_CONCURRENCY));
+    const loader = new LoaderService(store, registry, buildLoadRuntimeFixture());
     return { store, loader, close: vendors.close };
   };
 

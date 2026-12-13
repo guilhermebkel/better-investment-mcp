@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import type { ProviderPort, ProviderRequest, ProviderResult, ProviderRow, TableToRows } from "@/Protocols/ProviderProtocol.ts";
+import type { WorkQueuePort } from "@/Protocols/WorkQueueProtocol.ts";
 import { YfinanceSchema } from "@/Schemas/YfinanceSchema.ts";
 import { PeriodService } from "@/Services/PeriodService.ts";
 import { QualityFlagService } from "@/Services/QualityFlagService.ts";
@@ -54,13 +55,16 @@ export class YfinanceAdapter<Category extends "quotes" | "dividends"> implements
   readonly markets = YfinanceAdapter.MARKETS;
   readonly assetTypes = YfinanceAdapter.ASSET_TYPES;
 
+  private readonly workQueue: WorkQueuePort;
   private readonly run: (symbol: string) => Promise<string>;
 
   constructor(
     category: Category,
+    workQueue: WorkQueuePort,
     run: (symbol: string) => Promise<string> = (symbol) => YfinanceAdapter.runPython(symbol),
   ) {
     this.category = category;
+    this.workQueue = workQueue;
     this.run = run;
   }
 
@@ -69,7 +73,8 @@ export class YfinanceAdapter<Category extends "quotes" | "dividends"> implements
       throw new Error("yfinance needs the asset type of the asset");
     }
     const symbol = YfinanceAdapter.buildSymbol(request.market, request.ticker);
-    const text = await this.run(symbol);
+    // Why: each library call is heavy (it downloads the whole history), so it takes a slot of the heavy queue (ADR 0059).
+    const text = await this.workQueue.run(() => this.run(symbol));
     const data = YfinanceAdapter.parseOutput(text, symbol);
     // Why: a symbol the library does not know sends rows with no price; that is no quote, so the load fails and names the ticker, instead of loading nothing as a success.
     if (this.category === "quotes" && data.quotes.every((quote) => quote.close === null)) {

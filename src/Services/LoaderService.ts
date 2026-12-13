@@ -4,8 +4,10 @@ import type { DatabasePort } from "@/Protocols/DatabaseProtocol.ts";
 import type { DocumentProvider } from "@/Protocols/DocumentProviderProtocol.ts";
 import type { ChunkRow } from "@/Protocols/DocumentTextProtocol.ts";
 import type { DataTable, Requirement } from "@/Protocols/SqlGuardProtocol.ts";
+import type { WorkQueuePort } from "@/Protocols/WorkQueueProtocol.ts";
 import type {
   DownloadOutcome,
+  LoadRuntime,
   FetchAttempt,
   FetchOutcome,
   FilingRow,
@@ -17,9 +19,9 @@ import type {
   TableToColumns,
   WriteOutcome,
 } from "@/Protocols/LoaderProtocol.ts";
+import type { PdfToolsPort } from "@/Protocols/PdfToolsProtocol.ts";
 import type { PeriodWindow } from "@/Protocols/PeriodProtocol.ts";
 import type { ProviderPort, ProviderRequest, ProviderRow, ProviderResult, ResolvedProviders } from "@/Protocols/ProviderProtocol.ts";
-import type { WorkQueuePort } from "@/Protocols/WorkQueueProtocol.ts";
 import { PeriodRowsSchema } from "@/Schemas/CacheSchema.ts";
 import { ProviderResultSchema } from "@/Schemas/ProviderSchema.ts";
 import { ChunkService } from "@/Services/ChunkService.ts";
@@ -55,6 +57,7 @@ export class LoaderService implements LoaderPort {
   private readonly store: StoreService;
   private readonly registry: ProviderRegistryService;
   private readonly workQueue: WorkQueuePort;
+  private readonly pdfTools: PdfToolsPort;
   private readonly rebuildIndex: (writer: DatabasePort) => Promise<void>;
   private readonly clock: () => Date;
   private writeQueue: Promise<unknown> = Promise.resolve();
@@ -62,14 +65,15 @@ export class LoaderService implements LoaderPort {
   constructor(
     store: StoreService,
     registry: ProviderRegistryService,
-    workQueue: WorkQueuePort,
+    runtime: LoadRuntime,
     rebuildIndex: (writer: DatabasePort) => Promise<void> = (writer) => FullTextIndexService.buildIndex(writer),
     clock: () => Date = () => new Date(),
   ) {
     this.store = store;
     this.registry = registry;
     // Why: one queue is shared by every load of the process (ADR 0058); a slot is taken only around a provider call, never around a load that waits for another one.
-    this.workQueue = workQueue;
+    this.workQueue = runtime.queue;
+    this.pdfTools = runtime.pdfTools;
     // Why: the index build is a parameter so unit tests run without the full-text extension; the default installs it.
     this.rebuildIndex = rebuildIndex;
     // Why: the clock is a parameter, so the default period and the expiry of a load are the same in every test that sets it.
@@ -375,7 +379,7 @@ export class LoaderService implements LoaderPort {
       // Why: the download and the extraction of one filing hold one slot of the queue, so the number of filings read at once is the limit too.
       const extracted = await this.workQueue.run(async () => {
         const fetched = await provider.fetchDocument(url);
-        return { bytes: fetched, document: await DocumentTextService.extract(fetched) };
+        return { bytes: fetched, document: await DocumentTextService.extract(fetched, this.pdfTools) };
       });
       // Why: nothing is written before the download, the size check and the extraction have all succeeded, so a refused document leaves the store as it was.
       const hash = createHash("sha256").update(extracted.bytes).digest("hex");

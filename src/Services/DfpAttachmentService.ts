@@ -1,3 +1,4 @@
+import type { PdfToolsPort } from "@/Protocols/PdfToolsProtocol.ts";
 import { HTMLElement, parse } from "node-html-parser";
 import type { DfpAttachment, DfpAttachmentResult, PdfPage } from "@/Protocols/DfpAttachmentProtocol.ts";
 import { PdfTextService } from "@/Services/PdfTextService.ts";
@@ -13,12 +14,14 @@ const NOTES_GROUP = "412";
 const NOTES_SECTION = "NotasExplicativas";
 
 export class DfpAttachmentService {
-  static async extract(bytes: Uint8Array): Promise<DfpAttachmentResult> {
+  static async extract(bytes: Uint8Array, tools: PdfToolsPort): Promise<DfpAttachmentResult> {
     // Why: a DFP or ITR zip keeps its notes as a complete PDF inside its XML, and the rendered PDF can lack them (issue #61, phase 4). Only the notes are read; the management report is contained in the rendered PDF of every checked filing.
     const notes = DfpAttachmentService.readXmlEntries(bytes)
       .flatMap((xml) => DfpAttachmentService.readAttachments(xml))
       .filter((attachment) => attachment.group === NOTES_GROUP);
-    const results = await Promise.all(notes.map((attachment) => DfpAttachmentService.readPdf(attachment.content)));
+    const results = await Promise.all(
+      notes.map((attachment) => DfpAttachmentService.readPdf(attachment.content, tools)),
+    );
     const segments = results.flatMap((pages) => (pages ?? []).map((page) => ({
       section: NOTES_SECTION, page: page.page, text: page.text,
     })));
@@ -54,10 +57,10 @@ export class DfpAttachmentService {
     return child === undefined ? "" : child.text.trim();
   }
 
-  private static async readPdf(base64: string): Promise<PdfPage[] | null> {
+  private static async readPdf(base64: string, tools: PdfToolsPort): Promise<PdfPage[] | null> {
     try {
       // Why: the PDF reader takes a Uint8Array; a Buffer is refused, so the decoded bytes are copied into one.
-      const document = await PdfTextService.extract(new Uint8Array(Buffer.from(base64, "base64")));
+      const document = await PdfTextService.extract(new Uint8Array(Buffer.from(base64, "base64")), tools);
       return document.segments;
     } catch {
       return null;

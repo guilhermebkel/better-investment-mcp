@@ -1,5 +1,4 @@
-import { DEFAULT_LOAD_CONCURRENCY } from "@/Schemas/EnvSchema.ts";
-import { WorkQueueService } from "@/Services/WorkQueueService.ts";
+import { buildLoadRuntimeFixture } from "@/Testing/LoadRuntimeFixture.ts";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -69,7 +68,7 @@ describe("QuerySqlOperation.execute()", () => {
     );
     operation = new QuerySqlOperation({
       guard: new SqlGuardService(store.writer),
-      loader: new LoaderService(store, registry, new WorkQueueService(DEFAULT_LOAD_CONCURRENCY)),
+      loader: new LoaderService(store, registry, buildLoadRuntimeFixture()),
       openReader: () => store.openReader(),
     });
   });
@@ -164,7 +163,7 @@ describe("QuerySqlOperation.execute()", () => {
       );
       const bigOperation = new QuerySqlOperation({
         guard: new SqlGuardService(store.writer),
-        loader: new LoaderService(store, registry, new WorkQueueService(DEFAULT_LOAD_CONCURRENCY)),
+        loader: new LoaderService(store, registry, buildLoadRuntimeFixture()),
         openReader: () => store.openReader(),
       });
 
@@ -202,7 +201,7 @@ describe("QuerySqlOperation.execute()", () => {
       );
       const operation = new QuerySqlOperation({
         guard: new SqlGuardService(store.writer),
-        loader: new LoaderService(store, registry, new WorkQueueService(DEFAULT_LOAD_CONCURRENCY)),
+        loader: new LoaderService(store, registry, buildLoadRuntimeFixture()),
         openReader: () => store.openReader(),
       });
 
@@ -256,7 +255,7 @@ describe("QuerySqlOperation.execute()", () => {
         loader: new LoaderService(
           store,
           registry,
-          new WorkQueueService(DEFAULT_LOAD_CONCURRENCY),
+          buildLoadRuntimeFixture(),
           () => Promise.resolve(),
         ),
         openReader: () => store.openReader(),
