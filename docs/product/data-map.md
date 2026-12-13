@@ -158,7 +158,7 @@ What is loaded for each asset and category: `asset_id`, `category`, `first_date`
 
 ### `load_runs`
 
-One row per load: `run_id` (key), `category`, `asset_id`, `source` (the vendor that served it; the answer of a query never shows it), `started_at`, `finished_at`, `expires_at`, `rows_read`, `error`, `filing_id`, `reference_time_start`, `reference_time_end`.
+One row per load: `run_id` (key), `category`, `asset_id`, `source` (the vendor that served it, or `none` when no provider serves the load; the answer of a query never shows it), `started_at`, `finished_at`, `expires_at`, `rows_read`, `error`, `filing_id`, `reference_time_start`, `reference_time_end`. A failed run has an `error`; a run that a restart closed has the interrupted text in `error`, and the failure limit does not count it (ADR 0058).
 
 ### `load_files`
 

@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import type { PdfTable, PdfToolsOptions, PdfToolsPort, RunResult } from "@/Protocols/PdfToolsProtocol.ts";
+import type { WorkQueuePort } from "@/Protocols/WorkQueueProtocol.ts";
 import { PdfTablesSchema } from "@/Schemas/PdfToolsSchema.ts";
 import { EnvUtil } from "@/Utils/EnvUtil.ts";
 
@@ -44,40 +45,51 @@ json.dump(out, json_stream)
 export class PdfToolsAdapter implements PdfToolsPort {
   private readonly python: string;
   private readonly ocrmypdf: string;
+  private readonly workQueue: WorkQueuePort;
 
-  constructor(options: PdfToolsOptions = {}) {
+  constructor(options: PdfToolsOptions) {
     this.python = options.python ?? DEFAULT_PYTHON;
     this.ocrmypdf = options.ocrmypdf ?? DEFAULT_OCRMYPDF;
+    // Why: OCR and table reading are the heaviest work of a load; each run takes a slot of the heavy queue (ADR 0059), shared with the other heavy tools.
+    this.workQueue = options.workQueue;
   }
 
-  static readFromEnvironment(): PdfToolsAdapter {
+  static readFromEnvironment(workQueue: WorkQueuePort): PdfToolsAdapter {
     const env = EnvUtil.read();
     return new PdfToolsAdapter({
       python: env.INVESTMENT_MCP_PYTHON ?? DEFAULT_PYTHON,
       ocrmypdf: env.INVESTMENT_MCP_OCRMYPDF ?? DEFAULT_OCRMYPDF,
+      workQueue,
     });
   }
 
   async runOcr(bytes: Uint8Array): Promise<Uint8Array> {
     // Why: pages that already have text are left as they are (--skip-text); only the scanned pages get an OCR layer.
     const args = ["--skip-text", "--language", OCR_LANGUAGES, "--output-type", "pdf", "-", "-"];
-    const result = await PdfToolsAdapter.run(this.ocrmypdf, args, bytes, OCR_TIMEOUT_MS, (error) => {
-      return error.includes(MISSING_COMMAND)
-        ? `ocrmypdf is not installed; install it with pip install ocrmypdf and tesseract with the ${OCR_LANGUAGES} languages`
-        : `ocrmypdf failed: ${error.slice(-MAX_ERROR_CHARS)}`;
-    });
+    const describeError = (error: string): string => (error.includes(MISSING_COMMAND)
+      ? `ocrmypdf is not installed; install it with pip install ocrmypdf and tesseract with the ${OCR_LANGUAGES} languages`
+      : `ocrmypdf failed: ${error.slice(-MAX_ERROR_CHARS)}`);
+    const runCommand = (): Promise<RunResult> => {
+      return PdfToolsAdapter.run(this.ocrmypdf, args, bytes, OCR_TIMEOUT_MS, describeError);
+    };
+    const result = await this.workQueue.run(runCommand);
     return new Uint8Array(result.stdout);
   }
 
   async findTables(bytes: Uint8Array): Promise<PdfTable[]> {
-    const result = await PdfToolsAdapter.run(this.python, ["-I", "-c", TABLE_SCRIPT], bytes, TABLE_TIMEOUT_MS, (error) => {
+    const describeError = (error: string): string => {
       if (error.includes(MISSING_PYMUPDF)) {
         return "PyMuPDF is not installed for python3; run: pip install pymupdf";
       }
       return error.includes(MISSING_COMMAND)
         ? `${this.python} is not installed`
         : `table reading failed: ${error.slice(-MAX_ERROR_CHARS)}`;
-    });
+    };
+    const runCommand = (): Promise<RunResult> => {
+      const tableArgs = ["-I", "-c", TABLE_SCRIPT];
+      return PdfToolsAdapter.run(this.python, tableArgs, bytes, TABLE_TIMEOUT_MS, describeError);
+    };
+    const result = await this.workQueue.run(runCommand);
     const printed: unknown = JSON.parse(result.stdout.toString("utf8"));
     return PdfTablesSchema.parse(printed);
   }

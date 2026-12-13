@@ -1,3 +1,4 @@
+import { buildPdfToolsFixture } from "@/Testing/LoadRuntimeFixture.ts";
 import { describe, expect, it } from "vitest";
 import { CvmAdapter } from "@/Adapters/Cvm/CvmAdapter.ts";
 import { CvmFundMonthlyAdapter } from "@/Adapters/Cvm/CvmFundMonthlyAdapter.ts";
@@ -88,7 +89,7 @@ describe("CvmDocumentAdapter.fetchDocument() for an FNET report", () => {
       timeoutMs: CvmDocumentAdapter.TIMEOUT_MS,
     });
     const bytes = await new CvmDocumentAdapter(http).fetchDocument(OCTOBER_REPORT_URL);
-    const chunks = ChunkService.split((await DocumentTextService.extract(bytes)).segments);
+    const chunks = ChunkService.split((await DocumentTextService.extract(bytes, buildPdfToolsFixture())).segments);
     expect(chunks.length).toBeGreaterThan(0);
     const word = String(chunks[0]?.text).split(/\s+/u).find((candidate) => candidate.length >= MIN_SEARCH_WORD) ?? "";
     expect(word).not.toBe("");

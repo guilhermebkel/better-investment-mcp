@@ -1,3 +1,4 @@
+import { buildHeavyQueueFixture } from "@/Testing/LoadRuntimeFixture.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -6,7 +7,7 @@ import { PdfTextService } from "@/Services/PdfTextService.ts";
 
 const FIXTURES = join(import.meta.dirname, "..", "src", "Testing", "fixtures", "pdf");
 const readFixture = (name: string): Uint8Array => new Uint8Array(readFileSync(join(FIXTURES, name)));
-const tools = PdfToolsAdapter.readFromEnvironment();
+const tools = PdfToolsAdapter.readFromEnvironment(buildHeavyQueueFixture());
 
 describe("PdfTextService.extract() with the real OCR and table tools", () => {
   it("reads a scanned page through OCRmyPDF and Tesseract, so its words are searchable", async () => {

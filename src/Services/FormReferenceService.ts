@@ -1,3 +1,4 @@
+import type { PdfToolsPort } from "@/Protocols/PdfToolsProtocol.ts";
 import { HTMLElement, parse } from "node-html-parser";
 import type { ExtractedDocument, ExtractedSegment, FormItem } from "@/Protocols/DocumentTextProtocol.ts";
 import type { FreSectionTag } from "@/Protocols/FreProtocol.ts";
@@ -121,7 +122,7 @@ export class FormReferenceService {
   // Why: the rows are exposed so a test checks each one against the catalog and its tag.
   static readonly ELEMENT_ITEM_ROWS: readonly (readonly [FreSectionTag, string, string])[] = FRE_ITEM_ROWS;
 
-  static async extract(bytes: Uint8Array): Promise<ExtractedDocument> {
+  static async extract(bytes: Uint8Array, tools: PdfToolsPort): Promise<ExtractedDocument> {
     // Why: a CVM reference form is a zip with one XML; the text of each item is a PDF inside that XML, so every chunk names its section and item, and its page is the page of that PDF.
     const xmls = ZipFileUtil.listEntriesFromBuffer(bytes)
       .filter((candidate) => candidate.name.toLowerCase().endsWith(XML_SUFFIX))
@@ -142,7 +143,7 @@ export class FormReferenceService {
     let pagesWithoutText = 0;
     for (const item of items) {
       // Why: the PDF reader takes a Uint8Array; a Buffer is refused, so the decoded bytes are copied into one.
-      const document = await PdfTextService.extract(new Uint8Array(Buffer.from(item.content, "base64")));
+      const document = await PdfTextService.extract(new Uint8Array(Buffer.from(item.content, "base64")), tools);
       pagesWithoutText += document.pagesWithoutText;
       // Why: a PDF whose name and element give no item is read from its first line (layer 3); a number that is not in the catalog or not of the tag gives NULL.
       const resolved = item.item ?? FormReferenceService.readHeaderItem(item.section, document.segments[0]?.text);

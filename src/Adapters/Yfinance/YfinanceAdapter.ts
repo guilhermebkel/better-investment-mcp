@@ -1,10 +1,13 @@
 import { execFile } from "node:child_process";
 import type { ProviderPort, ProviderRequest, ProviderResult, ProviderRow, TableToRows } from "@/Protocols/ProviderProtocol.ts";
+import type { WorkQueuePort } from "@/Protocols/WorkQueueProtocol.ts";
+import type { YfinanceOptions } from "@/Protocols/YfinanceProtocol.ts";
 import { YfinanceSchema } from "@/Schemas/YfinanceSchema.ts";
 import { PeriodService } from "@/Services/PeriodService.ts";
 import { QualityFlagService } from "@/Services/QualityFlagService.ts";
 import { AssetIdUtil } from "@/Utils/AssetIdUtil.ts";
 
+const DEFAULT_PYTHON = "python3";
 const PYTHON_TIMEOUT_MS = 180_000;
 const BYTES_PER_MIB = 1_048_576;
 const MAX_OUTPUT_MIB = 256;
@@ -53,15 +56,18 @@ export class YfinanceAdapter<Category extends "quotes" | "dividends"> implements
   readonly vendor = YfinanceAdapter.VENDOR;
   readonly markets = YfinanceAdapter.MARKETS;
   readonly assetTypes = YfinanceAdapter.ASSET_TYPES;
+  // Why: the library call takes a slot of the heavy queue itself (ADR 0059), so the loader must not hold a load slot around it (ADR 0059).
+  readonly isHeavy = true;
 
+  private readonly workQueue: WorkQueuePort;
   private readonly run: (symbol: string) => Promise<string>;
 
-  constructor(
-    category: Category,
-    run: (symbol: string) => Promise<string> = (symbol) => YfinanceAdapter.runPython(symbol),
-  ) {
+  constructor(category: Category, options: YfinanceOptions) {
     this.category = category;
-    this.run = run;
+    this.workQueue = options.workQueue;
+    // Why: the Python is the one INVESTMENT_MCP_PYTHON names, read the same way as the PDF tools (ADR 0059); a test replaces the whole run.
+    const python = options.python ?? DEFAULT_PYTHON;
+    this.run = options.run ?? ((symbol) => YfinanceAdapter.runPython(python, symbol));
   }
 
   async fetchTables(request: ProviderRequest): Promise<ProviderResult> {
@@ -69,7 +75,8 @@ export class YfinanceAdapter<Category extends "quotes" | "dividends"> implements
       throw new Error("yfinance needs the asset type of the asset");
     }
     const symbol = YfinanceAdapter.buildSymbol(request.market, request.ticker);
-    const text = await this.run(symbol);
+    // Why: each library call is heavy (it downloads the whole history), so it takes a slot of the heavy queue (ADR 0059).
+    const text = await this.workQueue.run(() => this.run(symbol));
     const data = YfinanceAdapter.parseOutput(text, symbol);
     // Why: a symbol the library does not know sends rows with no price; that is no quote, so the load fails and names the ticker, instead of loading nothing as a success.
     if (this.category === "quotes" && data.quotes.every((quote) => quote.close === null)) {
@@ -136,11 +143,11 @@ export class YfinanceAdapter<Category extends "quotes" | "dividends"> implements
     };
   }
 
-  static runPython(symbol: string): Promise<string> {
+  static runPython(python: string, symbol: string): Promise<string> {
     // Why: a missing library is named with the install command, so the operator sees the fix rather than a raw stack.
     return new Promise((resolve, reject) => {
       execFile(
-        "python3",
+        python,
         ["-I", "-c", SCRIPT, symbol],
         { timeout: PYTHON_TIMEOUT_MS, maxBuffer: MAX_OUTPUT_BYTES },
         (error, stdout, stderr) => {
@@ -149,7 +156,7 @@ export class YfinanceAdapter<Category extends "quotes" | "dividends"> implements
             return;
           }
           const message = stderr.includes(MISSING_MODULE)
-            ? "yfinance is not installed for python3; run: pip install yfinance"
+            ? `yfinance is not installed for ${python}; run: pip install yfinance`
             : `yfinance failed for ${symbol}: ${error.message.slice(0, MAX_MESSAGE_LENGTH)}`;
           reject(new Error(message, { cause: error }));
         },

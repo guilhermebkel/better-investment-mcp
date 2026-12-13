@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DuckDbAdapter } from "@/Adapters/DuckDb/DuckDbAdapter.ts";
 
 const TEMP_PREFIX = join(tmpdir(), "duckdb-adapter-test-");
+const BEGIN_SQL = "BEGIN TRANSACTION";
+const COUNT_NUMBERS_SQL = "SELECT count(*)::INTEGER AS total FROM numbers";
 
 describe("DuckDbAdapter.openReader()", () => {
   let directory: string;
@@ -36,7 +38,7 @@ describe("DuckDbAdapter.openReader()", () => {
     await writer.run("INSERT INTO numbers VALUES (2)");
     reader = await DuckDbAdapter.openReader(databasePath);
 
-    expect(await reader.readRows("SELECT count(*)::INTEGER AS total FROM numbers")).toStrictEqual([{ total: 2 }]);
+    expect(await reader.readRows(COUNT_NUMBERS_SQL)).toStrictEqual([{ total: 2 }]);
   });
 
   it("refuses an INSERT", async () => {
@@ -70,6 +72,41 @@ describe("DuckDbAdapter.openReader()", () => {
 
     await writer.run("INSERT INTO numbers VALUES (4)");
 
-    expect(await writer.readRows("SELECT count(*)::INTEGER AS total FROM numbers")).toStrictEqual([{ total: 2 }]);
+    expect(await writer.readRows(COUNT_NUMBERS_SQL)).toStrictEqual([{ total: 2 }]);
+  });
+});
+
+describe("DuckDbAdapter.run()", () => {
+  let directory: string;
+  let writer: DuckDbAdapter;
+
+  beforeEach(async () => {
+    directory = mkdtempSync(TEMP_PREFIX);
+    writer = await DuckDbAdapter.openWriter(join(directory, "transactions.duckdb"));
+    await writer.run("CREATE TABLE numbers (value INTEGER)");
+  });
+
+  afterEach(() => {
+    writer.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  describe("when a transaction is open on the connection", () => {
+    it("a read on the same connection sees a row the transaction has not committed (why writes and reads share one queue, ADR 0060)", async () => {
+      await writer.run(BEGIN_SQL);
+      await writer.run("INSERT INTO numbers VALUES (1)");
+
+      expect(await writer.readRows(COUNT_NUMBERS_SQL)).toStrictEqual([{ total: 1 }]);
+
+      await writer.run("ROLLBACK");
+    });
+
+    it("a second transaction cannot start on the same connection", async () => {
+      await writer.run(BEGIN_SQL);
+
+      await expect(writer.run(BEGIN_SQL)).rejects.toThrow("cannot start a transaction within a transaction");
+
+      await writer.run("ROLLBACK");
+    });
   });
 });

@@ -8,8 +8,11 @@ import type { DatabasePort } from "@/Protocols/DatabaseProtocol.ts";
 import { StoreUnavailableError } from "@/Errors/StoreUnavailableError.ts";
 import type { Env } from "@/Protocols/EnvProtocol.ts";
 import type { OpenOutcome, SchemaVersionRow, TableCountRow } from "@/Protocols/StoreProtocol.ts";
+import type { WorkQueuePort } from "@/Protocols/WorkQueueProtocol.ts";
 import { SchemaVersionRowsSchema, TableCountRowsSchema } from "@/Schemas/StoreSchema.ts";
 import { CacheService } from "@/Services/CacheService.ts";
+import { QueuedDatabaseService } from "@/Services/QueuedDatabaseService.ts";
+import { WorkQueueService } from "@/Services/WorkQueueService.ts";
 import { LogUtil } from "@/Utils/LogUtil.ts";
 
 const MS_PER_SECOND = 1000;
@@ -18,15 +21,26 @@ export class StoreService {
   static readonly FILE_NAME = "investment-mcp-cache.duckdb";
   static readonly CACHE_DIR_VARIABLE = "INVESTMENT_MCP_CACHE_DIR";
   static readonly LOCK_PATTERN = /Could not set lock/;
+  // Why: DuckDB has one writer connection, so the writes run one at a time, in the order they were queued; each write is one transaction or one index build.
+  static readonly WRITE_CONCURRENCY = 1;
 
   readonly databasePath: string;
+  // Why: the one connection of the file; only a write task (enqueueWrite) uses it directly, every other statement goes through queuedWriter.
   readonly writer: DatabasePort;
+  readonly queuedWriter: DatabasePort;
   readonly cache: CacheService;
+  private readonly writeQueue: WorkQueuePort;
 
-  private constructor(databasePath: string, writer: DatabasePort, cache: CacheService) {
+  private constructor(databasePath: string, writer: DatabasePort, nowMs: () => number, ttlMs: number) {
     this.databasePath = databasePath;
     this.writer = writer;
-    this.cache = cache;
+    this.writeQueue = new WorkQueueService(StoreService.WRITE_CONCURRENCY);
+    this.queuedWriter = new QueuedDatabaseService(writer, this.writeQueue);
+    this.cache = new CacheService(this.queuedWriter, nowMs, ttlMs);
+  }
+
+  enqueueWrite<Result>(task: () => Promise<Result>): Promise<Result> {
+    return this.writeQueue.run(task);
   }
 
   static async open(env: Env, nowMs: () => number = () => Date.now()): Promise<StoreService> {
@@ -34,9 +48,9 @@ export class StoreService {
     await StoreService.ensureDirectory(cacheDir);
     const databasePath = join(cacheDir, StoreService.FILE_NAME);
     const writer = await StoreService.openUsableWriter(databasePath);
-    const cache = new CacheService(writer, nowMs, env.INVESTMENT_MCP_CACHE_TTL_SECONDS * MS_PER_SECOND);
-    await cache.closeInterruptedRuns();
-    return new StoreService(databasePath, writer, cache);
+    const store = new StoreService(databasePath, writer, nowMs, env.INVESTMENT_MCP_CACHE_TTL_SECONDS * MS_PER_SECOND);
+    await store.cache.closeInterruptedRuns();
+    return store;
   }
 
   openReader(): Promise<DuckDbAdapter> {

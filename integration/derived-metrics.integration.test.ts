@@ -1,3 +1,4 @@
+import { buildHeavyQueueFixture, buildLoadRuntimeFixture } from "@/Testing/LoadRuntimeFixture.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -59,9 +60,10 @@ describe("derived debt and cash against the statement lines of WEGE3", () => {
       INVESTMENT_MCP_CACHE_TTL_SECONDS: TTL_SECONDS,
     };
     store = await StoreService.open(env);
-    const vendors = VendorCatalogService.buildRuntime(env);
+    const vendors = VendorCatalogService.buildRuntime(env, buildHeavyQueueFixture());
     closeVendors = vendors.close;
-    loader = new LoaderService(store, new ProviderRegistryService(env, vendors.catalog));
+    const registry = new ProviderRegistryService(env, vendors.catalog);
+    loader = new LoaderService(store, registry, buildLoadRuntimeFixture());
   }, TIMEOUT_MS);
 
   afterEach(async () => {

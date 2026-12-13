@@ -1,5 +1,6 @@
 import { HTMLElement, NodeType, parse } from "node-html-parser";
 import type { ExtractedDocument, ExtractedSegment, HtmlReadState } from "@/Protocols/DocumentTextProtocol.ts";
+import type { PdfToolsPort } from "@/Protocols/PdfToolsProtocol.ts";
 import { ZipDocumentService } from "@/Services/ZipDocumentService.ts";
 import { PdfTextService } from "@/Services/PdfTextService.ts";
 import { TextUtil } from "@/Utils/TextUtil.ts";
@@ -15,13 +16,13 @@ const BLOCK_TAGS = [
 ] as const;
 
 export class DocumentTextService {
-  static async extract(bytes: Uint8Array): Promise<ExtractedDocument> {
+  static async extract(bytes: Uint8Array, tools: PdfToolsPort): Promise<ExtractedDocument> {
     // Why: the format is read from the bytes, not from the content type, because CVM sends PDFs as text/html.
     if (ZipFileUtil.isZip(bytes)) {
-      return ZipDocumentService.extract(bytes);
+      return ZipDocumentService.extract(bytes, tools);
     }
     if (DocumentTextService.isPdf(bytes)) {
-      return PdfTextService.extract(bytes);
+      return PdfTextService.extract(bytes, tools);
     }
     const text = new TextDecoder("utf-8").decode(bytes);
     if (HTML_HINT.test(text)) {

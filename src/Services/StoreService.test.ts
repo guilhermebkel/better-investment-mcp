@@ -11,6 +11,42 @@ const TEMP_PREFIX = join(tmpdir(), "store-service-test-");
 const START_MS = Date.parse("2026-11-08T12:00:00Z");
 const DATABASE_FILE = "investment-mcp-cache.duckdb";
 const PETR4_ID = "BR:stock:PETR4";
+// Why: a load's writes are queued behind one another; a few event-loop turns let every queued write that can start do so before a test checks the order.
+const SETTLE_TURNS = 20;
+
+const buildTestEnv = (directory: string): Env => ({
+  INVESTMENT_MCP_LOG_LEVEL: "error",
+  INVESTMENT_MCP_CACHE_DIR: directory,
+  INVESTMENT_MCP_CACHE_TTL_SECONDS: 60,
+});
+
+type Gate = {
+  promise: Promise<void>;
+  open: () => void;
+};
+
+const buildGate = (): Gate => {
+  let open: () => void = () => undefined;
+  const promise = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { promise, open };
+};
+
+const INSERT_ASSET_SQL = "INSERT INTO asset (asset_id, market, asset_type, code, name) VALUES ('BR:stock:VALE3', 'BR', 'stock', 'VALE3', 'Vale')";
+const COUNT_ASSETS_SQL = "SELECT CAST(count(*) AS INTEGER) AS total FROM asset";
+
+const WRITE_EVENTS = {
+  firstStarted: "first started",
+  firstFinished: "first finished",
+  secondStarted: "second started",
+};
+
+const waitForTurns = async (): Promise<void> => {
+  for (let turn = 0; turn < SETTLE_TURNS; turn += 1) {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+};
 
 describe("StoreService.open()", () => {
   let directory: string;
@@ -167,5 +203,70 @@ describe("StoreService.open()", () => {
       expect(columns.map((row) => row.name)).toContain("expires_at");
       expect(assets.map((row) => row.id)).toStrictEqual([PETR4_ID]);
     });
+  });
+});
+
+describe("StoreService.enqueueWrite()", () => {
+  let directory: string;
+  let store: StoreService;
+
+  beforeEach(async () => {
+    directory = mkdtempSync(TEMP_PREFIX);
+    vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    store = await StoreService.open(buildTestEnv(directory), () => START_MS);
+  });
+
+  afterEach(() => {
+    store.close();
+    vi.restoreAllMocks();
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  it("runs one write at a time, in the order they were queued", async () => {
+    const events: string[] = [];
+    const gate = buildGate();
+    const first = store.enqueueWrite(async () => {
+      events.push(WRITE_EVENTS.firstStarted);
+      await gate.promise;
+      events.push(WRITE_EVENTS.firstFinished);
+    });
+    const second = store.enqueueWrite(() => {
+      events.push(WRITE_EVENTS.secondStarted);
+      return Promise.resolve();
+    });
+    await waitForTurns();
+    expect(events).toStrictEqual([WRITE_EVENTS.firstStarted]);
+
+    gate.open();
+    await Promise.all([first, second]);
+
+    expect(events).toStrictEqual([WRITE_EVENTS.firstStarted, WRITE_EVENTS.firstFinished, WRITE_EVENTS.secondStarted]);
+  });
+
+  it("makes a read wait for an open write, so it never sees the rows of a write that rolls back", async () => {
+    const inserted = buildGate();
+    const gate = buildGate();
+    const write = store.enqueueWrite(async () => {
+      await store.writer.run("BEGIN TRANSACTION");
+      await store.writer.run(INSERT_ASSET_SQL);
+      inserted.open();
+      await gate.promise;
+      await store.writer.run("ROLLBACK");
+    });
+    await inserted.promise;
+
+    const read = store.queuedWriter.readRows(COUNT_ASSETS_SQL);
+    gate.open();
+    await write;
+
+    expect(await read).toStrictEqual([{ total: 0 }]);
+  });
+
+  it("starts the next write when the one before it fails", async () => {
+    const failing = store.enqueueWrite(() => Promise.reject(new Error("the write failed")));
+    const next = store.enqueueWrite(() => Promise.resolve("written"));
+
+    await expect(failing).rejects.toThrow("the write failed");
+    expect(await next).toBe("written");
   });
 });

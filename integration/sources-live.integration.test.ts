@@ -1,3 +1,4 @@
+import { buildHeavyQueueFixture } from "@/Testing/LoadRuntimeFixture.ts";
 import { describe, expect, it } from "vitest";
 import { B3ListingAdapter } from "@/Adapters/B3/B3ListingAdapter.ts";
 import { BcbPtaxAdapter } from "@/Adapters/Bcb/BcbPtaxAdapter.ts";
@@ -92,7 +93,7 @@ describe("CVM registry and fund adapters against the live files", () => {
 
 describe("YfinanceAdapter against the live library", () => {
   it("returns the price history and the name of PETR4", async () => {
-    const adapter = new YfinanceAdapter("quotes");
+    const adapter = new YfinanceAdapter("quotes", { workQueue: buildHeavyQueueFixture() });
 
     const result = await adapter.fetchTables({ market: BR, ticker: "PETR4", assetType: "stock" });
 

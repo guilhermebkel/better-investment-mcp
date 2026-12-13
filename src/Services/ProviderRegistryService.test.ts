@@ -1,3 +1,4 @@
+import { buildHeavyQueueFixture } from "@/Testing/LoadRuntimeFixture.ts";
 import { VendorCatalogService } from "@/Services/VendorCatalogService.ts";
 import { describe, expect, it } from "vitest";
 import { ProviderConfigError } from "@/Errors/ProviderConfigError.ts";
@@ -109,7 +110,8 @@ describe("ProviderRegistryService.buildEmptyCatalog()", () => {
   });
 
   it("uses yfinance for Brazilian quotes, with Yahoo as the fallback when it fails", () => {
-    const registry = new ProviderRegistryService(NO_SETTINGS, VendorCatalogService.buildRuntime(NO_SETTINGS).catalog);
+    const catalog = VendorCatalogService.buildRuntime(NO_SETTINGS, buildHeavyQueueFixture()).catalog;
+    const registry = new ProviderRegistryService(NO_SETTINGS, catalog);
 
     const resolved = registry.resolve("quotes", "BR", "stock");
 
@@ -118,7 +120,8 @@ describe("ProviderRegistryService.buildEmptyCatalog()", () => {
   });
 
   it("uses the public source of each category without any variable", () => {
-    const registry = new ProviderRegistryService(NO_SETTINGS, VendorCatalogService.buildRuntime(NO_SETTINGS).catalog);
+    const catalog = VendorCatalogService.buildRuntime(NO_SETTINGS, buildHeavyQueueFixture()).catalog;
+    const registry = new ProviderRegistryService(NO_SETTINGS, catalog);
 
     expect(registry.resolve("macro", "BR", "index").primary.vendor).toBe("bcb");
     expect(registry.resolve("statements", "BR", "stock").primary.vendor).toBe("cvm");
@@ -130,7 +133,7 @@ describe("ProviderRegistryService.buildEmptyCatalog()", () => {
   it("lets a variable replace the default when it is set", () => {
     const registry = new ProviderRegistryService(
       { ...NO_SETTINGS, INVESTMENT_MCP_QUOTES_PROVIDER: "BR:b3" },
-      VendorCatalogService.buildRuntime(NO_SETTINGS).catalog,
+      VendorCatalogService.buildRuntime(NO_SETTINGS, buildHeavyQueueFixture()).catalog,
     );
 
     expect(registry.resolve("quotes", "BR", "stock").primary.vendor).toBe("b3");

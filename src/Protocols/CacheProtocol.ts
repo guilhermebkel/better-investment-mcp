@@ -25,7 +25,6 @@ export type CacheLoadResult = {
   itemErrors?: string[];
   pagesWithoutText?: number;
   skippedAttachments?: number;
-  indexError?: string;
 };
 
 export type FreshRunRow = { freshRunCount: number };

@@ -57,6 +57,7 @@ export type ProviderPort<Category extends CacheCategory = CacheCategory> = {
   vendor: string;
   markets: readonly string[];
   assetTypes: readonly string[];
+  isHeavy?: true;
   fetchTables(request: ProviderRequest): Promise<ProviderResult>;
 };
 

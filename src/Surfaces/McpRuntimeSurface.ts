@@ -1,7 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CallbackAdapter } from "@/Adapters/Callback/CallbackAdapter.ts";
+import { PdfToolsAdapter } from "@/Adapters/Pdf/PdfToolsAdapter.ts";
 import type { Env } from "@/Protocols/EnvProtocol.ts";
-import { DEFAULT_BACKGROUND_AFTER_SECONDS } from "@/Schemas/EnvSchema.ts";
+import type { LoadRuntime } from "@/Protocols/LoaderProtocol.ts";
+import { DEFAULT_BACKGROUND_AFTER_SECONDS, DEFAULT_HEAVY_CONCURRENCY, DEFAULT_LOAD_CONCURRENCY } from "@/Schemas/EnvSchema.ts";
 import { StoreColumnRowsSchema } from "@/Schemas/GetGuideSchema.ts";
 import { LoadJobService } from "@/Services/LoadJobService.ts";
 import { LoaderService } from "@/Services/LoaderService.ts";
@@ -10,6 +12,7 @@ import { StoreGuideService } from "@/Services/StoreGuideService.ts";
 import { SqlGuardService } from "@/Services/SqlGuardService.ts";
 import { StoreService } from "@/Services/StoreService.ts";
 import { VendorCatalogService } from "@/Services/VendorCatalogService.ts";
+import { WorkQueueService } from "@/Services/WorkQueueService.ts";
 import { McpServerSurface } from "@/Surfaces/McpServerSurface.ts";
 
 const MS_PER_SECOND = 1000;
@@ -22,9 +25,16 @@ export class McpRuntimeSurface {
   }> {
     // Why: the store, the providers and the load jobs are opened once per process, and every MCP server (one per HTTP session) shares them.
     const store = await StoreService.open(env);
-    const vendors = VendorCatalogService.buildRuntime(env);
+    // Why: one heavy queue for the heavy tools of the process (OCR, table reading, yfinance), so their runs are limited together (ADR 0059).
+    const heavyQueue = new WorkQueueService(env.INVESTMENT_MCP_HEAVY_CONCURRENCY ?? DEFAULT_HEAVY_CONCURRENCY);
+    const vendors = VendorCatalogService.buildRuntime(env, heavyQueue);
     const registry = new ProviderRegistryService(env, vendors.catalog);
-    const loader = new LoaderService(store, registry);
+    // Why: one queue for every load of the process, so the limit holds across the queries that run at once (ADR 0058).
+    const runtime: LoadRuntime = {
+      queue: new WorkQueueService(env.INVESTMENT_MCP_LOAD_CONCURRENCY ?? DEFAULT_LOAD_CONCURRENCY),
+      pdfTools: PdfToolsAdapter.readFromEnvironment(heavyQueue),
+    };
+    const loader = new LoaderService(store, registry, runtime);
     const jobs = new LoadJobService(loader);
     const backgroundAfterSeconds = env.INVESTMENT_MCP_BACKGROUND_AFTER_SECONDS ?? DEFAULT_BACKGROUND_AFTER_SECONDS;
     const dependencies = {

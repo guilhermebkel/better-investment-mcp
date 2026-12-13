@@ -1,3 +1,4 @@
+import { buildPdfToolsFixture } from "@/Testing/LoadRuntimeFixture.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { HTMLElement, parse } from "node-html-parser";
@@ -12,7 +13,7 @@ const readLayoutFixture = (): Uint8Array => new Uint8Array(readFileSync(LAYOUT_F
 
 describe("FormReferenceService.extract()", () => {
   it("reads the PDF of each item, named by its form section and item number, page by page", async () => {
-    const extracted = await FormReferenceService.extract(readFixture());
+    const extracted = await FormReferenceService.extract(readFixture(), buildPdfToolsFixture());
 
     expect(extracted.format).toBe("form");
     expect(extracted.segments).toContainEqual({
@@ -21,13 +22,13 @@ describe("FormReferenceService.extract()", () => {
   });
 
   it("restores the accents of an item name that CVM keeps in UTF-8", async () => {
-    const extracted = await FormReferenceService.extract(readFixture());
+    const extracted = await FormReferenceService.extract(readFixture(), buildPdfToolsFixture());
 
     expect(extracted.segments.map((segment) => segment.section)).toContain("ResponsaveisFormulario Declaração do diretor");
   });
 
   it("skips a blank slot of the form, with no document in it", async () => {
-    const extracted = await FormReferenceService.extract(readFixture());
+    const extracted = await FormReferenceService.extract(readFixture(), buildPdfToolsFixture());
 
     expect(extracted.segments.some((segment) => segment.section?.includes("documento") === true)).toBe(false);
   });
@@ -36,11 +37,12 @@ describe("FormReferenceService.extract()", () => {
     const fixture = join(import.meta.dirname, "..", "Testing", "fixtures", "cvm-registry", "fre-sample-2024.zip");
     const notForm = new Uint8Array(readFileSync(fixture));
 
-    await expect(FormReferenceService.extract(notForm)).rejects.toThrow("the form zip has no XML");
+    const extracting = FormReferenceService.extract(notForm, buildPdfToolsFixture());
+    await expect(extracting).rejects.toThrow("the form zip has no XML");
   });
 
   it("reads the item number from the element that holds the PDF, not from its label (AC8, AC9)", async () => {
-    const extracted = await FormReferenceService.extract(readLayoutFixture());
+    const extracted = await FormReferenceService.extract(readLayoutFixture(), buildPdfToolsFixture());
     const readItemOf = (prefix: string) => {
       const segment = extracted.segments.find((candidate) => candidate.section?.startsWith(prefix));
       return segment?.item;
@@ -52,14 +54,14 @@ describe("FormReferenceService.extract()", () => {
   });
 
   it("keeps CVM's item when the label carries another number (AC10)", async () => {
-    const extracted = await FormReferenceService.extract(readLayoutFixture());
+    const extracted = await FormReferenceService.extract(readLayoutFixture(), buildPdfToolsFixture());
     const segment = extracted.segments.find((candidate) => candidate.section?.startsWith("ControleGrupoEconomico 2.4"));
 
     expect(segment?.item).toBe("6.5");
   });
 
   it("gives the item of a PDF directly under FatoresRisco from its label, and NULL to an element that is not in the table (AC12)", async () => {
-    const extracted = await FormReferenceService.extract(readLayoutFixture());
+    const extracted = await FormReferenceService.extract(readLayoutFixture(), buildPdfToolsFixture());
     const direct = extracted.segments.find((candidate) => candidate.section?.startsWith("FatoresRisco "));
     const unmapped = extracted.segments.find((candidate) => candidate.section?.startsWith("ControleGrupoEconomico Nao"));
 
@@ -68,20 +70,20 @@ describe("FormReferenceService.extract()", () => {
   });
 
   it("reads the FRE XML even when FormularioCadastral.xml comes first in the zip (AC13)", async () => {
-    const extracted = await FormReferenceService.extract(readLayoutFixture());
+    const extracted = await FormReferenceService.extract(readLayoutFixture(), buildPdfToolsFixture());
 
     expect(extracted.segments.length).toBeGreaterThan(0);
   });
 
   it("gives item 13.1 to a declaration signed by the president (AC11)", async () => {
-    const extracted = await FormReferenceService.extract(readLayoutFixture());
+    const extracted = await FormReferenceService.extract(readLayoutFixture(), buildPdfToolsFixture());
     const segment = extracted.segments.find((candidate) => candidate.section?.startsWith("ResponsaveisFormulario"));
 
     expect(segment?.item).toBe("13.1");
   });
 
   it("writes item 8.10 as 8.10, not 8.1, when the element is OutorgaAcoes", async () => {
-    const extracted = await FormReferenceService.extract(readLayoutFixture());
+    const extracted = await FormReferenceService.extract(readLayoutFixture(), buildPdfToolsFixture());
     const segment = extracted.segments.find((candidate) => candidate.section?.startsWith("RemuneracaoAdministradores 8.10"));
 
     expect(segment?.item).toBe("8.10");

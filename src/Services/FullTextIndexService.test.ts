@@ -1,3 +1,4 @@
+import { buildLoadRuntimeFixture } from "@/Testing/LoadRuntimeFixture.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -82,9 +83,11 @@ describe("FullTextIndexService.buildIndex()", () => {
   });
 
   describe("LoaderService.ensureSearchIndex()", () => {
-    const buildLoader = (): LoaderService => new LoaderService(
+    const buildLoader = (rebuildIndex?: (writer: DatabasePort) => Promise<void>): LoaderService => new LoaderService(
       store,
       new ProviderRegistryService({ INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_TTL_SECONDS: 60 }, ProviderRegistryService.buildEmptyCatalog()),
+      buildLoadRuntimeFixture(),
+      rebuildIndex,
     );
 
     it("says no document is stored when there is nothing to search, and builds nothing", async () => {
@@ -108,10 +111,17 @@ describe("FullTextIndexService.buildIndex()", () => {
       expect(rows).toHaveLength(1);
     });
 
-    it("does nothing when the search macro is already there", async () => {
-      await FullTextIndexService.buildIndex(store.writer);
+    it("builds the index once, and leaves it alone while no document changes", async () => {
+      let builds = 0;
+      const loader = buildLoader((writer) => {
+        builds += 1;
+        return FullTextIndexService.buildIndex(writer);
+      });
 
-      expect(await buildLoader().ensureSearchIndex()).toBeUndefined();
+      expect(await loader.ensureSearchIndex()).toBeUndefined();
+      expect(await loader.ensureSearchIndex()).toBeUndefined();
+
+      expect(builds).toBe(1);
     });
   });
 });

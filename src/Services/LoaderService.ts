@@ -4,8 +4,10 @@ import type { DatabasePort } from "@/Protocols/DatabaseProtocol.ts";
 import type { DocumentProvider } from "@/Protocols/DocumentProviderProtocol.ts";
 import type { ChunkRow } from "@/Protocols/DocumentTextProtocol.ts";
 import type { DataTable, Requirement } from "@/Protocols/SqlGuardProtocol.ts";
+import type { WorkQueuePort } from "@/Protocols/WorkQueueProtocol.ts";
 import type {
   DownloadOutcome,
+  LoadRuntime,
   FetchAttempt,
   FetchOutcome,
   FilingRow,
@@ -17,6 +19,7 @@ import type {
   TableToColumns,
   WriteOutcome,
 } from "@/Protocols/LoaderProtocol.ts";
+import type { PdfToolsPort } from "@/Protocols/PdfToolsProtocol.ts";
 import type { PeriodWindow } from "@/Protocols/PeriodProtocol.ts";
 import type { ProviderPort, ProviderRequest, ProviderRow, ProviderResult, ResolvedProviders } from "@/Protocols/ProviderProtocol.ts";
 import { PeriodRowsSchema } from "@/Schemas/CacheSchema.ts";
@@ -32,7 +35,6 @@ import { AssetIdUtil } from "@/Utils/AssetIdUtil.ts";
 import type { ProviderRegistryService } from "@/Services/ProviderRegistryService.ts";
 import { SqlGuardService } from "@/Services/SqlGuardService.ts";
 import type { StoreService } from "@/Services/StoreService.ts";
-import { ConcurrencyUtil } from "@/Utils/ConcurrencyUtil.ts";
 import { DisclosureTypeUtil } from "@/Utils/DisclosureTypeUtil.ts";
 import { LogUtil } from "@/Utils/LogUtil.ts";
 
@@ -42,31 +44,40 @@ const MS_PER_MINUTE = 60_000;
 const FAILURE_WINDOW_MINUTES = 60;
 
 export class LoaderService implements LoaderPort {
-  static readonly MAX_PARALLEL_LOADS = 4;
   // Why: the source a fundamental computed from the CVM statements is recorded under in cache_runs (ADR 0020, ADR 0055); the rows carry the unit derived_from_cvm.
   static readonly CVM_DERIVED_SOURCE = "cvm-derived";
   // Why: a source that keeps failing (StatusInvest answers 403 to this server) is not asked again on every query; after this many failures in the window the load is refused until the window has passed.
   static readonly MAX_FAILED_ATTEMPTS = 3;
   static readonly FAILURE_WINDOW_MS = FAILURE_WINDOW_MINUTES * MS_PER_MINUTE;
   static readonly INSERT_BATCH_ROWS = 500;
+  static readonly STOPPED_FILING_ERROR = "not started: another filing of this load failed";
+  // Why: the source of a load that no provider serves; it names no vendor, so the run says that none answered.
+  static readonly NO_PROVIDER_SOURCE = "none";
   // Why: the categories whose rows the derived metrics are computed from; a load of one of them rewrites the derived rows of its asset.
   static readonly DERIVED_SOURCE_CATEGORIES: ReadonlySet<CacheCategory> = new Set<CacheCategory>(["statements"]);
   static readonly WRITABLE_TABLES: ReadonlySet<string> = new Set(Object.keys(SqlGuardService.TABLE_TO_FILTERS));
 
   private readonly store: StoreService;
   private readonly registry: ProviderRegistryService;
+  private readonly workQueue: WorkQueuePort;
+  private readonly pdfTools: PdfToolsPort;
   private readonly rebuildIndex: (writer: DatabasePort) => Promise<void>;
   private readonly clock: () => Date;
-  private writeQueue: Promise<unknown> = Promise.resolve();
+  // Why: a process starts with the index marked stale, because the store may hold chunks that an earlier process did not index (it stopped between a commit and the build); the first search or document batch builds it once.
+  private isIndexStale = true;
 
   constructor(
     store: StoreService,
     registry: ProviderRegistryService,
+    runtime: LoadRuntime,
     rebuildIndex: (writer: DatabasePort) => Promise<void> = (writer) => FullTextIndexService.buildIndex(writer),
     clock: () => Date = () => new Date(),
   ) {
     this.store = store;
     this.registry = registry;
+    // Why: one queue is shared by every load of the process (ADR 0058); a slot is taken only around a provider call, never around a load that waits for another one.
+    this.workQueue = runtime.queue;
+    this.pdfTools = runtime.pdfTools;
     // Why: the index build is a parameter so unit tests run without the full-text extension; the default installs it.
     this.rebuildIndex = rebuildIndex;
     // Why: the clock is a parameter, so the default period and the expiry of a load are the same in every test that sets it.
@@ -74,19 +85,20 @@ export class LoaderService implements LoaderPort {
   }
 
   async ensureSearchIndex(): Promise<string | undefined> {
-    // Why: search_chunks is a macro over the full-text index, and DuckDB creates the macro only with its index. A query that needs it builds the index when the macro is missing and chunks are stored.
-    const macros = await this.store.writer.readRows(
+    // Why: search_chunks is a macro over the full-text index, and DuckDB creates the macro only with its index. A search builds the index when the macro is missing or the chunks changed since the last build, so it never reads an index that is out of date.
+    const macros = await this.store.queuedWriter.readRows(
       "SELECT function_name FROM duckdb_functions() WHERE function_name = ?",
       [FullTextIndexService.MACRO],
     );
-    if (macros.length > 0) {
+    const isMacroPresent = macros.length > 0;
+    if (isMacroPresent && !this.isIndexStale) {
       return undefined;
     }
-    const counted = await this.store.writer.readRows("SELECT CAST(COUNT(*) AS INTEGER) AS total FROM asset_filing_chunks");
+    const counted = await this.store.queuedWriter.readRows("SELECT CAST(COUNT(*) AS INTEGER) AS total FROM asset_filing_chunks");
     if (Number(counted[0]?.total ?? 0) === 0) {
-      return "no document is loaded to search yet. Load one first with a query on asset_filing_chunks that names its asset_id and document_type (for example LIMIT 1), then search again.";
+      return isMacroPresent ? undefined : "no document is loaded to search yet. Load one first with a query on asset_filing_chunks that names its asset_id and document_type (for example LIMIT 1), then search again.";
     }
-    return this.enqueue(() => this.buildIndexOrReport());
+    return this.enqueueIndexBuild();
   }
 
   async ensure(requirements: readonly Requirement[]): Promise<LoadedEntry[]> {
@@ -94,11 +106,28 @@ export class LoaderService implements LoaderPort {
     const otherRequirements = requirements.filter((requirement) => requirement.category !== "documents");
     const ensureOne = (requirement: Requirement): Promise<LoadedEntry> => this.ensureOne(requirement);
     const ensureDocuments = (requirement: Requirement): Promise<LoadedEntry[]> => this.ensureDocuments(requirement);
-    const limit = LoaderService.MAX_PARALLEL_LOADS;
-    const direct = await ConcurrencyUtil.mapWithLimit(LoaderService.dedupe(otherRequirements), limit, ensureOne);
-    const documentUnique = LoaderService.dedupe(documentRequirements);
-    const documents = await ConcurrencyUtil.mapWithLimit(documentUnique, limit, ensureDocuments);
-    return [...direct, ...documents.flat()];
+    // Why: the requirements are not limited here; the provider calls inside them wait for a slot of the shared queue, so the limit holds across queries too.
+    const direct = await Promise.all(LoaderService.dedupe(otherRequirements).map(ensureOne));
+    const documents = await Promise.all(LoaderService.dedupe(documentRequirements).map(ensureDocuments));
+    return this.buildIndexAfterDocuments([...direct, ...documents.flat()]);
+  }
+
+  private async buildIndexAfterDocuments(entries: LoadedEntry[]): Promise<LoadedEntry[]> {
+    // Why: the documents of one load are all written first, then the index is built once for them (ADR 0060); a load that changed no document builds nothing.
+    const isAnyChanged = entries.some((entry) => LoaderService.isChangedDocument(entry));
+    if (!isAnyChanged || !this.isIndexStale) {
+      return entries;
+    }
+    const indexError = await this.enqueueIndexBuild();
+    if (indexError === undefined) {
+      return entries;
+    }
+    // Why: the chunks are stored even when the index cannot be built; each document that changed names the reason, so the agent knows why its search would not find it.
+    return entries.map((entry) => (LoaderService.isChangedDocument(entry) ? { ...entry, indexError } : entry));
+  }
+
+  private static isChangedDocument(entry: LoadedEntry): boolean {
+    return entry.category === "documents" && entry.status === "loaded" && entry.rowsWritten > 0;
   }
 
   private static dedupe(requirements: readonly Requirement[]): Requirement[] {
@@ -219,7 +248,7 @@ export class LoaderService implements LoaderPort {
       // Why: the provider is called before anything is written, so a failed call leaves the rows of the previous load in place.
       resolved = this.registry.resolve(requirement.category, requirement.market, requirement.assetType);
     } catch (error) {
-      return { rowsWritten: 0, isFallback: false, errorMessage: LoaderService.describe(error) };
+      return this.recordUnservedLoad(requirement, window, LoaderService.describe(error));
     }
     const fetched = await this.fetchWithFallback(resolved, requirement, window);
     if (LoaderService.isFundamentalFallbackDue(requirement, fetched)) {
@@ -299,10 +328,24 @@ export class LoaderService implements LoaderPort {
       const selector = requirement.filingId === undefined ? `filing type ${requirement.filingType ?? ""}` : `filing id ${requirement.filingId}`;
       return [{ ...base, status: "failed", error: `no filing of ${market}:${ticker} matches ${selector}` }];
     }
-    return Promise.all(filings.map((filing) => this.ensureFiling(filing)));
+    return this.ensureFilings(filings);
   }
 
-  private async ensureFiling(filing: FilingRow): Promise<LoadedEntry> {
+  private async ensureFilings(filings: FilingRow[]): Promise<LoadedEntry[]> {
+    // Why: a filing that throws (a store error; a download that fails is reported on its own entry) stops the filings that have not started their download, so none reads a document for a load that already failed; the filings already downloading finish.
+    const stop = new AbortController();
+    const ensureUnlessStopped = async (filing: FilingRow): Promise<LoadedEntry> => {
+      try {
+        return await this.ensureFiling(filing, stop.signal);
+      } catch (error) {
+        stop.abort();
+        throw error;
+      }
+    };
+    return Promise.all(filings.map(ensureUnlessStopped));
+  }
+
+  private async ensureFiling(filing: FilingRow, stop: AbortSignal): Promise<LoadedEntry> {
     const base = {
       category: "documents" as const,
       market: filing.market,
@@ -311,6 +354,9 @@ export class LoaderService implements LoaderPort {
       isFallback: false,
       source: DOCUMENT_SOURCE,
     };
+    if (stop.aborted) {
+      return { ...base, status: "failed", rowsWritten: 0, error: LoaderService.STOPPED_FILING_ERROR };
+    }
     if (await this.store.cache.isFreshFiling(filing.filing_id)) {
       return { ...base, status: "fresh", rowsWritten: 0 };
     }
@@ -318,22 +364,30 @@ export class LoaderService implements LoaderPort {
     if (failures >= LoaderService.MAX_FAILED_ATTEMPTS) {
       return { ...base, status: "failed", rowsWritten: 0, error: LoaderService.buildRetryError(failures) };
     }
-    const result = await this.store.cache.runOnce(`documents:${filing.filing_id}`, () => this.loadDocument(filing));
+    const result = await this.store.cache.runOnce(`documents:${filing.filing_id}`, () => this.loadDocument(filing, stop));
     return {
       ...base,
       status: result.errorMessage === undefined ? "loaded" : "failed",
       rowsWritten: result.rowsWritten,
       ...(result.pagesWithoutText === undefined ? {} : { pagesWithoutText: result.pagesWithoutText }),
       ...(result.skippedAttachments === undefined ? {} : { skippedAttachments: result.skippedAttachments }),
-      ...(result.indexError === undefined ? {} : { indexError: result.indexError }),
       // Why: a failed document names its filing, so the agent can tell which one could not be read; the other filings of the query still load (issue #27).
       ...(result.errorMessage === undefined ? {} : { error: `${filing.filing_type} filing ${filing.filing_id}: ${result.errorMessage}` }),
     };
   }
 
-  private async loadDocument(filing: FilingRow): Promise<CacheLoadResult> {
+  private async loadDocument(filing: FilingRow, stop: AbortSignal): Promise<CacheLoadResult> {
     const { cache } = this.store;
-    const download = await LoaderService.fetchAndSplit(this.registry, filing);
+    const download = await this.fetchAndSplit(filing, stop);
+    if (download.isNotStarted === true) {
+      // Why: a filing that did not start leaves no run in the store, so it does not count as a failure in the failure window.
+      return {
+        rowsWritten: 0,
+        source: DOCUMENT_SOURCE,
+        isFallback: false,
+        errorMessage: LoaderService.STOPPED_FILING_ERROR,
+      };
+    }
     const runId = await cache.startRun({
       category: "filings",
       assetId: AssetIdUtil.build({ market: filing.market, assetType: filing.asset_type, code: filing.ticker }),
@@ -346,7 +400,6 @@ export class LoaderService implements LoaderPort {
     }
     try {
       const written = await this.writeDocument(filing, download.hash, download.chunks);
-      const indexError = written.isChanged ? await this.enqueue(() => this.buildIndexOrReport()) : undefined;
       await cache.finishRun(runId, { rowsRead: download.chunks.length });
       return {
         rowsWritten: written.isChanged ? download.chunks.length : 0,
@@ -354,7 +407,6 @@ export class LoaderService implements LoaderPort {
         isFallback: false,
         pagesWithoutText: download.pagesWithoutText,
         skippedAttachments: download.skippedAttachments,
-        ...(indexError === undefined ? {} : { indexError }),
       };
     } catch (error) {
       const errorMessage = LoaderService.describe(error);
@@ -363,16 +415,27 @@ export class LoaderService implements LoaderPort {
     }
   }
 
-  private static async fetchAndSplit(registry: ProviderRegistryService, filing: FilingRow): Promise<DownloadOutcome> {
+  private async fetchAndSplit(filing: FilingRow, stop: AbortSignal): Promise<DownloadOutcome> {
     try {
       if (filing.url === null || filing.url === "") {
         throw new Error(`the CVM file gives no link for this ${filing.filing_type} filing, so its document cannot be read`);
       }
-      const provider: DocumentProvider = registry.resolveDocument(filing.market, filing.asset_type);
+      const provider: DocumentProvider = this.registry.resolveDocument(filing.market, filing.asset_type);
+      const url: string = filing.url;
+      // Why: only the download holds a slot of the load queue, so the number of filings downloaded at once is the limit; the extraction (OCR, tables) takes its own slot of the heavy queue (ADR 0059), and a filing that waits for it does not hold a load slot (ADR 0059).
+      const bytes = await this.workQueue.run(async () => {
+        // Why: a filing that waited for its slot checks the stop again, so it downloads nothing once another filing of the load has failed.
+        if (stop.aborted) {
+          return undefined;
+        }
+        return provider.fetchDocument(url);
+      });
+      if (bytes === undefined) {
+        return { hash: "", chunks: [], pagesWithoutText: 0, isNotStarted: true };
+      }
+      const extracted = await DocumentTextService.extract(bytes, this.pdfTools);
       // Why: nothing is written before the download, the size check and the extraction have all succeeded, so a refused document leaves the store as it was.
-      const bytes = await provider.fetchDocument(filing.url);
       const hash = createHash("sha256").update(bytes).digest("hex");
-      const extracted = await DocumentTextService.extract(bytes);
       return {
         hash,
         chunks: ChunkService.split(extracted.segments),
@@ -385,14 +448,7 @@ export class LoaderService implements LoaderPort {
   }
 
   private writeDocument(filing: FilingRow, hash: string, chunks: readonly ChunkRow[]): Promise<{ isChanged: boolean }> {
-    return this.enqueue(() => this.writeDocumentNow(filing, hash, chunks));
-  }
-
-  private enqueue<Result>(work: () => Promise<Result>): Promise<Result> {
-    // Why: the writes and the index builds share one writer queue, so no two of them run on the one writer connection at the same time.
-    const queued = this.writeQueue.then(work, work);
-    this.writeQueue = queued.then(() => undefined, () => undefined);
-    return queued;
+    return this.store.enqueueWrite(() => this.writeDocumentNow(filing, hash, chunks));
   }
 
   private async writeDocumentNow(
@@ -414,18 +470,21 @@ export class LoaderService implements LoaderPort {
     try {
       await writer.run("DELETE FROM asset_filing_chunks WHERE filing_id = ?", [filing.filing_id]);
       const assetId = AssetIdUtil.build({ market: filing.market, assetType: filing.asset_type, code: filing.ticker });
-      for (const chunk of chunks) {
-        const values = [
-          filing.filing_id, assetId, filing.filing_type,
-          chunk.section, chunk.item, chunk.page, chunk.seq, chunk.text,
-        ];
-        await writer.run(
-          "INSERT INTO asset_filing_chunks (filing_id, asset_id, document_type, section, item, page, seq, text) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-          values,
-        );
-      }
+      const rows: ProviderRow[] = chunks.map((chunk) => ({
+        filing_id: filing.filing_id,
+        asset_id: assetId,
+        document_type: filing.filing_type,
+        section: chunk.section,
+        item: chunk.item,
+        page: chunk.page,
+        seq: chunk.seq,
+        text: chunk.text,
+      }));
+      await LoaderService.insertBatches(writer, "asset_filing_chunks", rows);
       await writer.run("UPDATE asset_filings SET file_hash = ? WHERE filing_id = ?", [hash, filing.filing_id]);
       await writer.run("COMMIT");
+      // Why: the chunks changed, so the index built before them is stale until the next build; the flag is set inside the write queue, after the commit.
+      this.isIndexStale = true;
       return { isChanged: true };
     } catch (error) {
       await writer.run("ROLLBACK");
@@ -433,12 +492,20 @@ export class LoaderService implements LoaderPort {
     }
   }
 
+  private enqueueIndexBuild(): Promise<string | undefined> {
+    // Why: the build waits in the write queue behind the writes queued before it, so it includes every document committed before it starts.
+    return this.store.enqueueWrite(() => this.buildIndexOrReport());
+  }
+
   private async buildIndexOrReport(): Promise<string | undefined> {
+    // Why: the flag is cleared before the build runs, inside the write queue; a document written after the build sets it again.
+    this.isIndexStale = false;
     try {
       await this.rebuildIndex(this.store.writer);
       return undefined;
     } catch (error) {
-      // Why: the chunks are stored even when the index cannot be built; the answer then says why search_chunks failed.
+      // Why: the chunks are stored even when the index cannot be built; the next search tries the build again and says why it failed.
+      this.isIndexStale = true;
       return LoaderService.describe(error);
     }
   }
@@ -453,7 +520,7 @@ export class LoaderService implements LoaderPort {
   private async readFilings(requirement: Requirement): Promise<FilingRow[]> {
     const selector = requirement.filingId === undefined ? "document_type = ?" : "filing_id = ?";
     const value = requirement.filingId ?? requirement.filingType ?? "";
-    const rows = await this.store.writer.readRows(
+    const rows = await this.store.queuedWriter.readRows(
       `SELECT filing_id, document_type, url, file_hash FROM asset_filings WHERE asset_id = ? AND ${selector} ORDER BY published_at`,
       [LoaderService.buildAssetId(requirement), value],
     );
@@ -468,6 +535,22 @@ export class LoaderService implements LoaderPort {
     }));
   }
 
+  private async recordUnservedLoad(
+    requirement: Requirement,
+    window: PeriodWindow | undefined,
+    errorMessage: string,
+  ): Promise<CacheLoadResult> {
+    // Why: a load that no provider serves is a failure of the window too; its run is recorded with the error, so repeated asks are refused after the limit.
+    const runId = await this.store.cache.startRun({
+      category: requirement.category,
+      assetId: LoaderService.buildAssetId(requirement),
+      source: LoaderService.NO_PROVIDER_SOURCE,
+      ...(window === undefined ? {} : { period: window }),
+    });
+    await this.store.cache.finishRun(runId, { rowsRead: 0, errorMessage });
+    return { rowsWritten: 0, isFallback: false, errorMessage };
+  }
+
   private async fetchWithFallback(
     resolved: ResolvedProviders,
     requirement: Requirement,
@@ -479,14 +562,14 @@ export class LoaderService implements LoaderPort {
       assetType: requirement.assetType,
       ...(window === undefined ? {} : { period: window }),
     };
-    const primaryAttempt = await LoaderService.fetchOnce(resolved.primary, request);
+    const primaryAttempt = await this.fetchOnce(resolved.primary, request);
     const fallback = resolved.fallback;
     // Why: a CVM failure is reported as it is and never replaced by another source (issue #28, P3, AC7); only a failure of another vendor may fall back.
     const isFallbackAllowed = !primaryAttempt.isFallbackBlocked && fallback !== undefined;
     if (primaryAttempt.result !== undefined || !isFallbackAllowed) {
       return { ...primaryAttempt, vendor: resolved.primary.vendor, isFallback: false };
     }
-    const fallbackAttempt = await LoaderService.fetchOnce(fallback, request);
+    const fallbackAttempt = await this.fetchOnce(fallback, request);
     return { ...fallbackAttempt, vendor: fallback.vendor, isFallback: true };
   }
 
@@ -521,7 +604,7 @@ export class LoaderService implements LoaderPort {
         errorMessage: `${primaryError}; the CVM statements it is computed from failed: ${statementsError}`,
       };
     }
-    const lines = await DerivedMetricService.readLines(this.store.writer, assetId);
+    const lines = await DerivedMetricService.readLines(this.store.queuedWriter, assetId);
     const rows: ProviderRow[] = DerivedMetricService.computeFundamentals(lines)
       .filter((row) => window === undefined || (row.end >= window.from && row.end <= window.to))
       .map((row) => ({
@@ -583,9 +666,10 @@ export class LoaderService implements LoaderPort {
     return result.errorMessage;
   }
 
-  private static async fetchOnce(provider: ProviderPort, request: ProviderRequest): Promise<FetchAttempt> {
+  private async fetchOnce(provider: ProviderPort, request: ProviderRequest): Promise<FetchAttempt> {
     try {
-      const result: ProviderResult = ProviderResultSchema.parse(await provider.fetchTables(request));
+      const fetched = await this.callProvider(provider, request);
+      const result: ProviderResult = ProviderResultSchema.parse(fetched);
       return { result, errorMessage: undefined, isFallbackBlocked: false };
     } catch (error) {
       // Why: the class of the error is named with its message, so a failure of a CVM load says what kind of failure it was (ADR 0015).
@@ -597,13 +681,22 @@ export class LoaderService implements LoaderPort {
     }
   }
 
+  private callProvider(provider: ProviderPort, request: ProviderRequest): Promise<ProviderResult> {
+    // Why: a heavy provider holds its own slot of the heavy queue inside the call (ADR 0059); a load slot around it would be held while it waits, and a light load behind it would wait too (ADR 0059).
+    if (provider.isHeavy === true) {
+      return provider.fetchTables(request);
+    }
+    // Why: only the provider call takes a slot; a load that waits for another load (fundamentals that fall back to the statements) releases its slot first, so the queue cannot deadlock.
+    return this.workQueue.run(() => provider.fetchTables(request));
+  }
+
   private writeInTransaction(
     requirement: Requirement,
     result: ProviderResult,
     window: PeriodWindow | undefined,
   ): Promise<WriteOutcome> {
     // Why: DuckDB has one writer connection, so writes run one at a time, and each run is one transaction.
-    return this.enqueue(() => this.writeNow(requirement, result, window));
+    return this.store.enqueueWrite(() => this.writeNow(requirement, result, window));
   }
 
   private async writeNow(
@@ -683,15 +776,19 @@ export class LoaderService implements LoaderPort {
       await LoaderService.mergeAssets(writer, prepared);
       return { written: prepared.length, outsidePeriod };
     }
+    await LoaderService.insertBatches(writer, table, prepared);
+    return { written: prepared.length, outsidePeriod };
+  }
+
+  private static async insertBatches(writer: DatabasePort, table: string, rows: readonly ProviderRow[]): Promise<void> {
     // Why: the rows go in batches of many value groups per statement; one statement per row made a full history of a series take minutes. A column a row does not carry is written as NULL, as before.
-    const names = [...new Set(prepared.flatMap((row) => Object.keys(row)))];
-    for (let start = 0; start < prepared.length; start += LoaderService.INSERT_BATCH_ROWS) {
-      const batch = prepared.slice(start, start + LoaderService.INSERT_BATCH_ROWS);
+    const names = [...new Set(rows.flatMap((row) => Object.keys(row)))];
+    for (let start = 0; start < rows.length; start += LoaderService.INSERT_BATCH_ROWS) {
+      const batch = rows.slice(start, start + LoaderService.INSERT_BATCH_ROWS);
       const placeholders = batch.map(() => `(${names.map(() => "?").join(", ")})`).join(", ");
       const values = batch.flatMap((row) => names.map((name) => row[name] ?? null));
       await writer.run(`INSERT INTO ${table} (${names.join(", ")}) VALUES ${placeholders}`, values);
     }
-    return { written: prepared.length, outsidePeriod };
   }
 
   private static readSpan(rows: readonly ProviderRow[], column: string): PeriodWindow | undefined {
@@ -815,7 +912,7 @@ export class LoaderService implements LoaderPort {
   private async readPeriod(requirement: Requirement): Promise<{
     from: string; to: string;
   } | undefined> {
-    const rows = await this.store.writer.readRows(
+    const rows = await this.store.queuedWriter.readRows(
       "SELECT CAST(first_date AS VARCHAR) AS firstDate, CAST(last_date AS VARCHAR) AS lastDate FROM asset_coverage WHERE category = ? AND asset_id = ?",
       [requirement.category, LoaderService.buildAssetId(requirement)],
     );

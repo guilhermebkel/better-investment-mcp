@@ -1,3 +1,4 @@
+import { buildPdfToolsFixture } from "@/Testing/LoadRuntimeFixture.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -8,7 +9,7 @@ const readFixture = (): Uint8Array => new Uint8Array(readFileSync(FIXTURE));
 
 describe("ZipDocumentService.extract()", () => {
   it("adds the notes after the rendered PDF, and reports the skipped attachment (issue #61, phase 4)", async () => {
-    const document = await ZipDocumentService.extract(readFixture());
+    const document = await ZipDocumentService.extract(readFixture(), buildPdfToolsFixture());
 
     expect(document.format).toBe("pdf");
     expect(document.skippedAttachments).toBe(1);

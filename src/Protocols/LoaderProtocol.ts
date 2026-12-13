@@ -1,10 +1,17 @@
 import type { ChunkRow } from "@/Protocols/DocumentTextProtocol.ts";
+import type { PdfToolsPort } from "@/Protocols/PdfToolsProtocol.ts";
 import type { PeriodWindow } from "@/Protocols/PeriodProtocol.ts";
 import type { ProviderResult } from "@/Protocols/ProviderProtocol.ts";
 import type { Requirement } from "@/Protocols/SqlGuardProtocol.ts";
 import type { CacheCategory } from "@/Protocols/CacheProtocol.ts";
+import type { WorkQueuePort } from "@/Protocols/WorkQueueProtocol.ts";
 
 export type LoadStatus = "fresh" | "loaded" | "failed";
+
+export type LoadRuntime = {
+  queue: WorkQueuePort;
+  pdfTools: PdfToolsPort;
+};
 
 export type Period = {
   from: string;
@@ -73,6 +80,7 @@ export type DownloadOutcome = {
   pagesWithoutText: number;
   skippedAttachments?: number;
   errorMessage?: string;
+  isNotStarted?: true;
 };
 
 export type SqlScope = {
