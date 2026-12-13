@@ -416,16 +416,17 @@ export class LoaderService implements LoaderPort {
     try {
       await writer.run("DELETE FROM asset_filing_chunks WHERE filing_id = ?", [filing.filing_id]);
       const assetId = AssetIdUtil.build({ market: filing.market, assetType: filing.asset_type, code: filing.ticker });
-      for (const chunk of chunks) {
-        const values = [
-          filing.filing_id, assetId, filing.filing_type,
-          chunk.section, chunk.item, chunk.page, chunk.seq, chunk.text,
-        ];
-        await writer.run(
-          "INSERT INTO asset_filing_chunks (filing_id, asset_id, document_type, section, item, page, seq, text) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-          values,
-        );
-      }
+      const rows: ProviderRow[] = chunks.map((chunk) => ({
+        filing_id: filing.filing_id,
+        asset_id: assetId,
+        document_type: filing.filing_type,
+        section: chunk.section,
+        item: chunk.item,
+        page: chunk.page,
+        seq: chunk.seq,
+        text: chunk.text,
+      }));
+      await LoaderService.insertBatches(writer, "asset_filing_chunks", rows);
       await writer.run("UPDATE asset_filings SET file_hash = ? WHERE filing_id = ?", [hash, filing.filing_id]);
       await writer.run("COMMIT");
       return { isChanged: true };
@@ -687,15 +688,19 @@ export class LoaderService implements LoaderPort {
       await LoaderService.mergeAssets(writer, prepared);
       return { written: prepared.length, outsidePeriod };
     }
+    await LoaderService.insertBatches(writer, table, prepared);
+    return { written: prepared.length, outsidePeriod };
+  }
+
+  private static async insertBatches(writer: DatabasePort, table: string, rows: readonly ProviderRow[]): Promise<void> {
     // Why: the rows go in batches of many value groups per statement; one statement per row made a full history of a series take minutes. A column a row does not carry is written as NULL, as before.
-    const names = [...new Set(prepared.flatMap((row) => Object.keys(row)))];
-    for (let start = 0; start < prepared.length; start += LoaderService.INSERT_BATCH_ROWS) {
-      const batch = prepared.slice(start, start + LoaderService.INSERT_BATCH_ROWS);
+    const names = [...new Set(rows.flatMap((row) => Object.keys(row)))];
+    for (let start = 0; start < rows.length; start += LoaderService.INSERT_BATCH_ROWS) {
+      const batch = rows.slice(start, start + LoaderService.INSERT_BATCH_ROWS);
       const placeholders = batch.map(() => `(${names.map(() => "?").join(", ")})`).join(", ");
       const values = batch.flatMap((row) => names.map((name) => row[name] ?? null));
       await writer.run(`INSERT INTO ${table} (${names.join(", ")}) VALUES ${placeholders}`, values);
     }
-    return { written: prepared.length, outsidePeriod };
   }
 
   private static readSpan(rows: readonly ProviderRow[], column: string): PeriodWindow | undefined {

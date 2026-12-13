@@ -744,6 +744,24 @@ describe("LoaderService.ensure()", () => {
       });
     });
 
+    describe("when a document has more chunks than one insert batch", () => {
+      // Why: a paragraph of 1.2 million characters is split into more than a thousand chunks, so the chunks take several batches (INSERT_BATCH_ROWS is 500).
+      const LONG_HTML = `<html><body><p>${"lucro ".repeat(200_000)}</p></body></html>`;
+      const MIN_CHUNKS_OF_LONG_HTML = 1000;
+
+      it("stores every chunk, in order, with no batch lost", async () => {
+        documentBytes = () => Promise.resolve(new TextEncoder().encode(LONG_HTML));
+
+        const [entry] = await buildLoader().ensure([PETR4_FILING]);
+        const chunks = await readChunks();
+
+        expect(chunks.length).toBeGreaterThan(MIN_CHUNKS_OF_LONG_HTML);
+        expect(entry).toMatchObject({ status: "loaded", rowsWritten: chunks.length });
+        const expectedSeqs = Array.from({ length: chunks.length }, (_, index) => index + 1);
+        expect(chunks.map((chunk) => chunk.seq)).toStrictEqual(expectedSeqs);
+      });
+    });
+
     describe("when a query asks for one filing that the store knows", () => {
       it("loads only that filing", async () => {
         fileRows = [
