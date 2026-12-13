@@ -8,8 +8,10 @@ import type { DatabasePort } from "@/Protocols/DatabaseProtocol.ts";
 import { StoreUnavailableError } from "@/Errors/StoreUnavailableError.ts";
 import type { Env } from "@/Protocols/EnvProtocol.ts";
 import type { OpenOutcome, SchemaVersionRow, TableCountRow } from "@/Protocols/StoreProtocol.ts";
+import type { WorkQueuePort } from "@/Protocols/WorkQueueProtocol.ts";
 import { SchemaVersionRowsSchema, TableCountRowsSchema } from "@/Schemas/StoreSchema.ts";
 import { CacheService } from "@/Services/CacheService.ts";
+import { WorkQueueService } from "@/Services/WorkQueueService.ts";
 import { LogUtil } from "@/Utils/LogUtil.ts";
 
 const MS_PER_SECOND = 1000;
@@ -18,15 +20,23 @@ export class StoreService {
   static readonly FILE_NAME = "investment-mcp-cache.duckdb";
   static readonly CACHE_DIR_VARIABLE = "INVESTMENT_MCP_CACHE_DIR";
   static readonly LOCK_PATTERN = /Could not set lock/;
+  // Why: DuckDB has one writer connection, so the writes run one at a time, in the order they were queued; each write is one transaction or one index build.
+  static readonly WRITE_CONCURRENCY = 1;
 
   readonly databasePath: string;
   readonly writer: DatabasePort;
   readonly cache: CacheService;
+  private readonly writeQueue: WorkQueuePort;
 
   private constructor(databasePath: string, writer: DatabasePort, cache: CacheService) {
     this.databasePath = databasePath;
     this.writer = writer;
     this.cache = cache;
+    this.writeQueue = new WorkQueueService(StoreService.WRITE_CONCURRENCY);
+  }
+
+  enqueueWrite<Result>(task: () => Promise<Result>): Promise<Result> {
+    return this.writeQueue.run(task);
   }
 
   static async open(env: Env, nowMs: () => number = () => Date.now()): Promise<StoreService> {

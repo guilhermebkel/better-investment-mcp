@@ -60,7 +60,6 @@ export class LoaderService implements LoaderPort {
   private readonly pdfTools: PdfToolsPort;
   private readonly rebuildIndex: (writer: DatabasePort) => Promise<void>;
   private readonly clock: () => Date;
-  private writeQueue: Promise<unknown> = Promise.resolve();
 
   constructor(
     store: StoreService,
@@ -93,7 +92,7 @@ export class LoaderService implements LoaderPort {
     if (Number(counted[0]?.total ?? 0) === 0) {
       return "no document is loaded to search yet. Load one first with a query on asset_filing_chunks that names its asset_id and document_type (for example LIMIT 1), then search again.";
     }
-    return this.enqueue(() => this.buildIndexOrReport());
+    return this.store.enqueueWrite(() => this.buildIndexOrReport());
   }
 
   async ensure(requirements: readonly Requirement[]): Promise<LoadedEntry[]> {
@@ -352,7 +351,7 @@ export class LoaderService implements LoaderPort {
     }
     try {
       const written = await this.writeDocument(filing, download.hash, download.chunks);
-      const indexError = written.isChanged ? await this.enqueue(() => this.buildIndexOrReport()) : undefined;
+      const indexError = written.isChanged ? await this.store.enqueueWrite(() => this.buildIndexOrReport()) : undefined;
       await cache.finishRun(runId, { rowsRead: download.chunks.length });
       return {
         rowsWritten: written.isChanged ? download.chunks.length : 0,
@@ -395,14 +394,7 @@ export class LoaderService implements LoaderPort {
   }
 
   private writeDocument(filing: FilingRow, hash: string, chunks: readonly ChunkRow[]): Promise<{ isChanged: boolean }> {
-    return this.enqueue(() => this.writeDocumentNow(filing, hash, chunks));
-  }
-
-  private enqueue<Result>(work: () => Promise<Result>): Promise<Result> {
-    // Why: the writes and the index builds share one writer queue, so no two of them run on the one writer connection at the same time.
-    const queued = this.writeQueue.then(work, work);
-    this.writeQueue = queued.then(() => undefined, () => undefined);
-    return queued;
+    return this.store.enqueueWrite(() => this.writeDocumentNow(filing, hash, chunks));
   }
 
   private async writeDocumentNow(
@@ -615,7 +607,7 @@ export class LoaderService implements LoaderPort {
     window: PeriodWindow | undefined,
   ): Promise<WriteOutcome> {
     // Why: DuckDB has one writer connection, so writes run one at a time, and each run is one transaction.
-    return this.enqueue(() => this.writeNow(requirement, result, window));
+    return this.store.enqueueWrite(() => this.writeNow(requirement, result, window));
   }
 
   private async writeNow(
