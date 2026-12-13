@@ -37,3 +37,7 @@ A slot held around a whole load would wait for the loads it needs: with one slot
 ## Addendum: a filing that throws stops the others
 
 A download that fails is reported on its own entry, and the other filings of the query still load (issue #27). A filing that throws instead (a store error, outside the download) rejects the query; the filings that have not started their download stop too, and they leave no run in the store, so they do not count as failures. The filings already downloading finish. The check is made when a filing gets its slot, so a filing that waited does not download after the load has failed.
+
+## Addendum: the write queue moved to the store
+
+The write queue named above (`writeQueue` in `LoaderService`) is now `StoreService.enqueueWrite`, and the reads of the store wait in it too (ADR 0060).
