@@ -705,12 +705,14 @@ describe("LoaderService.ensure()", () => {
         const gate = new Promise<void>((resolve) => {
           openGate = resolve;
         });
+        const firstStarted = buildGate();
         let started = 0;
         let inFlight = 0;
         let maxInFlight = 0;
         documents.fetchDocument = async (url: string) => {
           documents.requested.push(url);
           started += 1;
+          firstStarted.open();
           inFlight += 1;
           maxInFlight = Math.max(maxInFlight, inFlight);
           await gate;
@@ -719,9 +721,7 @@ describe("LoaderService.ensure()", () => {
         };
 
         const loading = buildLoader(buildLoadRuntimeFixture(1)).ensure([PETR4_FILING]);
-        await vi.waitFor(() => {
-          expect(started).toBe(1);
-        });
+        await firstStarted.promise;
         await waitForLoads();
         expect(started).toBe(1);
         openGate();
@@ -1606,6 +1606,7 @@ describe("LoaderService.ensure()", () => {
       started: number;
       inFlight: number;
       maxInFlight: number;
+      slotsFull: Gate;
     };
 
     const buildGatedLoader = (runtime: LoadRuntime, tracker: CallTracker, gate: Promise<void>): LoaderService => {
@@ -1618,6 +1619,9 @@ describe("LoaderService.ensure()", () => {
           tracker.started += 1;
           tracker.inFlight += 1;
           tracker.maxInFlight = Math.max(tracker.maxInFlight, tracker.inFlight);
+          if (tracker.inFlight === QUEUE_SLOTS) {
+            tracker.slotsFull.open();
+          }
           await gate;
           tracker.inFlight -= 1;
           return { source: "primary", tables: { asset_quotes: [quoteRowFor(request.ticker)] } };
@@ -1631,7 +1635,7 @@ describe("LoaderService.ensure()", () => {
     };
 
     it("never calls a provider more times at once than the queue has slots, across both queries", async () => {
-      const tracker: CallTracker = { started: 0, inFlight: 0, maxInFlight: 0 };
+      const tracker: CallTracker = { started: 0, inFlight: 0, maxInFlight: 0, slotsFull: buildGate() };
       let openGate: () => void = () => undefined;
       const gate = new Promise<void>((resolve) => {
         openGate = resolve;
@@ -1642,9 +1646,7 @@ describe("LoaderService.ensure()", () => {
         loader.ensure(QUERY_TICKERS_SECOND.map(quoteRequirement)),
       ]);
 
-      await vi.waitFor(() => {
-        expect(tracker.started).toBe(QUEUE_SLOTS);
-      });
+      await tracker.slotsFull.promise;
       await waitForLoads();
       expect(tracker.started).toBe(QUEUE_SLOTS);
       openGate();
