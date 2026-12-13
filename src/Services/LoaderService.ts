@@ -81,14 +81,14 @@ export class LoaderService implements LoaderPort {
 
   async ensureSearchIndex(): Promise<string | undefined> {
     // Why: search_chunks is a macro over the full-text index, and DuckDB creates the macro only with its index. A query that needs it builds the index when the macro is missing and chunks are stored.
-    const macros = await this.store.writer.readRows(
+    const macros = await this.store.queuedWriter.readRows(
       "SELECT function_name FROM duckdb_functions() WHERE function_name = ?",
       [FullTextIndexService.MACRO],
     );
     if (macros.length > 0) {
       return undefined;
     }
-    const counted = await this.store.writer.readRows("SELECT CAST(COUNT(*) AS INTEGER) AS total FROM asset_filing_chunks");
+    const counted = await this.store.queuedWriter.readRows("SELECT CAST(COUNT(*) AS INTEGER) AS total FROM asset_filing_chunks");
     if (Number(counted[0]?.total ?? 0) === 0) {
       return "no document is loaded to search yet. Load one first with a query on asset_filing_chunks that names its asset_id and document_type (for example LIMIT 1), then search again.";
     }
@@ -455,7 +455,7 @@ export class LoaderService implements LoaderPort {
   private async readFilings(requirement: Requirement): Promise<FilingRow[]> {
     const selector = requirement.filingId === undefined ? "document_type = ?" : "filing_id = ?";
     const value = requirement.filingId ?? requirement.filingType ?? "";
-    const rows = await this.store.writer.readRows(
+    const rows = await this.store.queuedWriter.readRows(
       `SELECT filing_id, document_type, url, file_hash FROM asset_filings WHERE asset_id = ? AND ${selector} ORDER BY published_at`,
       [LoaderService.buildAssetId(requirement), value],
     );
@@ -523,7 +523,7 @@ export class LoaderService implements LoaderPort {
         errorMessage: `${primaryError}; the CVM statements it is computed from failed: ${statementsError}`,
       };
     }
-    const lines = await DerivedMetricService.readLines(this.store.writer, assetId);
+    const lines = await DerivedMetricService.readLines(this.store.queuedWriter, assetId);
     const rows: ProviderRow[] = DerivedMetricService.computeFundamentals(lines)
       .filter((row) => window === undefined || (row.end >= window.from && row.end <= window.to))
       .map((row) => ({
@@ -819,7 +819,7 @@ export class LoaderService implements LoaderPort {
   private async readPeriod(requirement: Requirement): Promise<{
     from: string; to: string;
   } | undefined> {
-    const rows = await this.store.writer.readRows(
+    const rows = await this.store.queuedWriter.readRows(
       "SELECT CAST(first_date AS VARCHAR) AS firstDate, CAST(last_date AS VARCHAR) AS lastDate FROM asset_coverage WHERE category = ? AND asset_id = ?",
       [requirement.category, LoaderService.buildAssetId(requirement)],
     );

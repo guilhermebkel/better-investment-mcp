@@ -33,6 +33,9 @@ const buildGate = (): Gate => {
   return { promise, open };
 };
 
+const INSERT_ASSET_SQL = "INSERT INTO asset (asset_id, market, asset_type, code, name) VALUES ('BR:stock:VALE3', 'BR', 'stock', 'VALE3', 'Vale')";
+const COUNT_ASSETS_SQL = "SELECT CAST(count(*) AS INTEGER) AS total FROM asset";
+
 const WRITE_EVENTS = {
   firstStarted: "first started",
   firstFinished: "first finished",
@@ -238,6 +241,25 @@ describe("StoreService.enqueueWrite()", () => {
     await Promise.all([first, second]);
 
     expect(events).toStrictEqual([WRITE_EVENTS.firstStarted, WRITE_EVENTS.firstFinished, WRITE_EVENTS.secondStarted]);
+  });
+
+  it("makes a read wait for an open write, so it never sees the rows of a write that rolls back", async () => {
+    const inserted = buildGate();
+    const gate = buildGate();
+    const write = store.enqueueWrite(async () => {
+      await store.writer.run("BEGIN TRANSACTION");
+      await store.writer.run(INSERT_ASSET_SQL);
+      inserted.open();
+      await gate.promise;
+      await store.writer.run("ROLLBACK");
+    });
+    await inserted.promise;
+
+    const read = store.queuedWriter.readRows(COUNT_ASSETS_SQL);
+    gate.open();
+    await write;
+
+    expect(await read).toStrictEqual([{ total: 0 }]);
   });
 
   it("starts the next write when the one before it fails", async () => {
