@@ -1,4 +1,4 @@
-import { buildLoadRuntimeFixture } from "@/Testing/LoadRuntimeFixture.ts";
+import { buildHeavyQueueFixture, buildLoadRuntimeFixture } from "@/Testing/LoadRuntimeFixture.ts";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,6 +19,8 @@ import type { DocumentProvider } from "@/Protocols/DocumentProviderProtocol.ts";
 import type { LoadRuntime } from "@/Protocols/LoaderProtocol.ts";
 import type { DatabasePort } from "@/Protocols/DatabaseProtocol.ts";
 import { FullTextIndexService } from "@/Services/FullTextIndexService.ts";
+import { YfinanceAdapter } from "@/Adapters/Yfinance/YfinanceAdapter.ts";
+import type { WorkQueuePort } from "@/Protocols/WorkQueueProtocol.ts";
 const START_MS = Date.parse("2026-11-08T12:00:00Z");
 
 type Gate = {
@@ -732,8 +734,8 @@ describe("LoaderService.ensure()", () => {
     });
 
     describe("when the queue has one slot and a scanned page is read by OCR with one heavy slot", () => {
-      it("reads the page without waiting for a slot it already holds", async () => {
-        // Why: the OCR run is a heavy task inside the slot of the load; if it asked for the load slot again, the single slot would never free.
+      it("reads the page with one slot in each queue", async () => {
+        // Why: the extraction never asks for the load slot again; if it did, the single load slot held by the download would never free.
         const runtime: LoadRuntime = {
           queue: new WorkQueueService(1),
           pdfTools: new PdfToolsAdapter({ ocrmypdf: FAKE_OCR, workQueue: new WorkQueueService(1) }),
@@ -742,6 +744,49 @@ describe("LoaderService.ensure()", () => {
         const [entry] = await buildLoader(runtime).ensure([PETR4_FILING]);
 
         expect(entry).toMatchObject({ status: "loaded", pagesWithoutText: 1 });
+      });
+    });
+
+    describe("when a scanned document waits for the heavy queue, with one load slot", () => {
+      it("downloads the next filing while the OCR of the first one waits, so the load slot is not held (ADR 0059)", async () => {
+        fileRows = [
+          buildFilingRow("f-scanned", "material_fact", "https://www.rad.cvm.gov.br/ENET/scanned"),
+          buildFilingRow("f-next", "material_fact", "https://www.rad.cvm.gov.br/ENET/next"),
+        ];
+        // Why: a heavy queue whose one run is held by a gate; the gate stands for a scan that takes minutes, and no test waits for time.
+        const heavyQueue = buildHeavyQueueFixture();
+        const heavyGate = buildGate();
+        const heavyEntered = buildGate();
+        const bothDownloading = buildGate();
+        let heavyRuns = 0;
+        const holdingQueue: WorkQueuePort = {
+          run: <Result>(task: () => Promise<Result>): Promise<Result> => heavyQueue.run(async () => {
+            heavyRuns += 1;
+            heavyEntered.open();
+            await heavyGate.promise;
+            return task();
+          }),
+        };
+        documents.fetchDocument = (url: string) => {
+          documents.requested.push(url);
+          if (documents.requested.length === 2) {
+            bothDownloading.open();
+          }
+          return documentBytes();
+        };
+        const runtime: LoadRuntime = {
+          queue: new WorkQueueService(1),
+          pdfTools: new PdfToolsAdapter({ ocrmypdf: FAKE_OCR, workQueue: holdingQueue }),
+        };
+
+        const loading = buildLoader(runtime).ensure([PETR4_FILING]);
+        await heavyEntered.promise;
+        await bothDownloading.promise;
+        expect(heavyRuns).toBe(1);
+        heavyGate.open();
+        const entries = await loading;
+
+        expect(entries.map((entry) => entry.status)).toStrictEqual(["loaded", "loaded"]);
       });
     });
 
@@ -1459,6 +1504,89 @@ describe("LoaderService.ensure()", () => {
       expect(entry).toMatchObject({ status: "failed", error: "no filing of BR:PETR4 matches filing id f-missing" });
       expect(disclosureCalls).toHaveLength(1);
       expect(documentsRequested).toStrictEqual([]);
+    });
+  });
+
+  describe("when a heavy provider waits for the heavy queue, with two load slots (ADR 0059)", () => {
+    const LOAD_SLOTS = 2;
+    const QUOTE_CLOSE = 31;
+    const YFINANCE_ANSWER = JSON.stringify({
+      quotes: [{
+        date: QUOTE_DATE, open: 30, high: 32, low: 29, close: QUOTE_CLOSE, adjClose: QUOTE_CLOSE, volume: 100,
+      }],
+      dividends: [],
+      splits: [],
+      currency: "BRL",
+      name: "Test S.A.",
+    });
+    const IPCA_REQUIREMENT: Requirement = {
+      table: "asset_metrics",
+      category: "macro",
+      market: "BR",
+      ticker: "IPCA",
+      assetType: "index",
+    };
+
+    it("starts a light load while a yfinance call waits for its heavy slot, so the load slot is not held by it", async () => {
+      // Why: two yfinance calls share one heavy slot; the first one is held by its gate, the second waits in the heavy queue, and a BCB load must still get a load slot.
+      const libraryStarted = buildGate();
+      const libraryGate = buildGate();
+      const macroStarted = buildGate();
+      const librarySymbols: string[] = [];
+      const yfinance = new YfinanceAdapter("quotes", {
+        workQueue: buildHeavyQueueFixture(),
+        run: async (symbol) => {
+          librarySymbols.push(symbol);
+          libraryStarted.open();
+          await libraryGate.promise;
+          return YFINANCE_ANSWER;
+        },
+      });
+      const bcb = new FakeProvider({
+        category: "macro",
+        vendor: "bcb",
+        markets: ["BR"],
+        assetTypes: ["index"],
+        respond: (): Promise<ProviderResult> => {
+          macroStarted.open();
+          return Promise.resolve({ source: "bcb", tables: { asset_metrics: [] } });
+        },
+      });
+      const registry = new ProviderRegistryService(
+        {
+          INVESTMENT_MCP_LOG_LEVEL: "error",
+          INVESTMENT_MCP_CACHE_TTL_SECONDS: TTL_SECONDS,
+          INVESTMENT_MCP_QUOTES_PROVIDER: "BR:yfinance",
+          INVESTMENT_MCP_MACRO_PROVIDER: "BR:bcb",
+        },
+        {
+          ...ProviderRegistryService.buildEmptyCatalog(),
+          quotes: { yfinance },
+          macro: { bcb },
+        },
+      );
+      const loader = new LoaderService(
+        store,
+        registry,
+        buildLoadRuntimeFixture(LOAD_SLOTS),
+        () => Promise.resolve(),
+        () => new Date(START_MS),
+      );
+
+      const loading = Promise.all([
+        loader.ensure([PETR4]),
+        loader.ensure([{ ...PETR4, ticker: "VALE3" }]),
+        loader.ensure([IPCA_REQUIREMENT]),
+      ]);
+      await libraryStarted.promise;
+      await macroStarted.promise;
+      expect(librarySymbols).toHaveLength(1);
+      libraryGate.open();
+      const [petr4, vale3, ipca] = await loading;
+
+      expect(petr4.map((entry) => entry.status)).toStrictEqual(["loaded"]);
+      expect(vale3.map((entry) => entry.status)).toStrictEqual(["loaded"]);
+      expect(ipca.map((entry) => entry.status)).toStrictEqual(["loaded"]);
     });
   });
 

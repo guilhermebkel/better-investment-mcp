@@ -10,7 +10,7 @@ Every query started its own loads, and a query with N assets or N filings starte
 
 - One queue, `WorkQueueService` (`src/Services/WorkQueueService.ts`), wraps `p-queue` (MIT, Node 22 or later, pinned exactly). It is created once in `McpRuntimeSurface` and given to `LoaderService` through its constructor, so every load of the process shares it.
 - Its size is `INVESTMENT_MCP_LOAD_CONCURRENCY`: a positive integer, 4 by default. It is read in `EnvUtil` through `RawEnvSchema` like the other numbers of the environment.
-- A slot is taken only in the leaf: the call to a provider (`fetchTables`, in the loader's fetch of a load), and the download and extraction of one filing (`fetchDocument` with the text of the document). Nothing else takes a slot.
+- A slot is taken only in the leaf: the call to a provider (`fetchTables`, in the loader's fetch of a load, unless the provider is heavy), and the download of one filing (`fetchDocument`). Nothing else takes a slot.
 - A load never holds a slot while it waits for another load. A fundamental that falls back to the CVM statements (ADR 0055) releases its slot after the StatusInvest call, and the statements take a slot of their own. With one slot the two still finish; a test proves it.
 - A task that throws releases its slot: a failed provider call does not block the queue.
 - The requirements of a query are no longer limited by `mapWithLimit`. The queue limits the calls below them, so the limit holds across queries, not only inside one. `ConcurrencyUtil` had no other user and is removed.
@@ -41,3 +41,7 @@ A download that fails is reported on its own entry, and the other filings of the
 ## Addendum: the write queue moved to the store
 
 The write queue named above (`writeQueue` in `LoaderService`) is now `StoreService.enqueueWrite`, and the reads of the store wait in it too (ADR 0060).
+
+## Addendum: a heavy call holds no load slot
+
+A provider that is heavy (`isHeavy`, yfinance) takes its slot of the heavy queue inside its call (ADR 0059), so the loader does not wrap it in a load slot. The download of a filing holds a load slot; its extraction (OCR, tables) runs after the slot is released and takes the heavy queue. Before, the slot was held around both: with the defaults, two yfinance calls held the two load slots, and a BCB or CVM load waited behind them for up to 180 seconds (head-of-line blocking). Nothing deadlocked, since the heavy queue never waits for the load queue; what waited was the light load. Two tests prove it: a light load starts while a yfinance call waits for the heavy slot, and the next filing downloads while the OCR of the first one waits.

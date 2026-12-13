@@ -203,7 +203,7 @@ Every setting is an environment variable. The server reads them once at start an
 | `INVESTMENT_MCP_CACHE_DIR` | the system temporary directory | Where the DuckDB cache file is kept. Created when missing. See [Keep the cache on disk](#keep-the-cache-on-disk). |
 | `INVESTMENT_MCP_CACHE_TTL_SECONDS` | `86400` | How long a loaded piece of data stays valid, in seconds. |
 | `INVESTMENT_MCP_BACKGROUND_AFTER_SECONDS` | `10` | How long a query waits for a load before it answers with the rows already stored and a load id. The load keeps running in the background. |
-| `INVESTMENT_MCP_LOAD_CONCURRENCY` | `4` | How many provider calls run at once, across all queries. Loads past this number wait their turn in one queue (ADR 0058). |
+| `INVESTMENT_MCP_LOAD_CONCURRENCY` | `4` | How many provider calls run at once, across all queries; a yfinance call is limited by the heavy queue instead. Loads past this number wait their turn in one queue (ADR 0058). |
 | `INVESTMENT_MCP_HEAVY_CONCURRENCY` | `1` | How many heavy tools run at once: the OCR of a scanned page, the reading of a PDF's tables and a yfinance call. Others wait their turn (ADR 0059). |
 | `INVESTMENT_MCP_OCRMYPDF` | `ocrmypdf` | The OCRmyPDF command that reads the scanned pages of a filing, used by default when installed (`pnpm ensure-deps` installs it with Tesseract and its `por` language). When it is missing, scanned pages stay without text. |
 | `INVESTMENT_MCP_PYTHON` | `python3` | The Python that reads the tables of a PDF (`pip install pymupdf`) and runs the yfinance library (`pip install yfinance`). When a library is missing, the load that needs it names the install command. |

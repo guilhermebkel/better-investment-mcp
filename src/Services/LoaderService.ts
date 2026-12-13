@@ -422,25 +422,25 @@ export class LoaderService implements LoaderPort {
       }
       const provider: DocumentProvider = this.registry.resolveDocument(filing.market, filing.asset_type);
       const url: string = filing.url;
-      // Why: the download and the extraction of one filing hold one slot of the queue, so the number of filings read at once is the limit too.
-      const extracted = await this.workQueue.run(async () => {
+      // Why: only the download holds a slot of the load queue, so the number of filings downloaded at once is the limit; the extraction (OCR, tables) takes its own slot of the heavy queue (ADR 0059), and a filing that waits for it does not hold a load slot (ADR 0059).
+      const bytes = await this.workQueue.run(async () => {
         // Why: a filing that waited for its slot checks the stop again, so it downloads nothing once another filing of the load has failed.
         if (stop.aborted) {
           return undefined;
         }
-        const fetched = await provider.fetchDocument(url);
-        return { bytes: fetched, document: await DocumentTextService.extract(fetched, this.pdfTools) };
+        return provider.fetchDocument(url);
       });
-      if (extracted === undefined) {
+      if (bytes === undefined) {
         return { hash: "", chunks: [], pagesWithoutText: 0, isNotStarted: true };
       }
+      const extracted = await DocumentTextService.extract(bytes, this.pdfTools);
       // Why: nothing is written before the download, the size check and the extraction have all succeeded, so a refused document leaves the store as it was.
-      const hash = createHash("sha256").update(extracted.bytes).digest("hex");
+      const hash = createHash("sha256").update(bytes).digest("hex");
       return {
         hash,
-        chunks: ChunkService.split(extracted.document.segments),
-        pagesWithoutText: extracted.document.pagesWithoutText,
-        skippedAttachments: extracted.document.skippedAttachments,
+        chunks: ChunkService.split(extracted.segments),
+        pagesWithoutText: extracted.pagesWithoutText,
+        skippedAttachments: extracted.skippedAttachments,
       };
     } catch (error) {
       return { hash: "", chunks: [], pagesWithoutText: 0, errorMessage: LoaderService.describe(error) };
@@ -668,8 +668,7 @@ export class LoaderService implements LoaderPort {
 
   private async fetchOnce(provider: ProviderPort, request: ProviderRequest): Promise<FetchAttempt> {
     try {
-      // Why: only the provider call takes a slot; a load that waits for another load (fundamentals that fall back to the statements) releases its slot first, so the queue cannot deadlock.
-      const fetched = await this.workQueue.run(() => provider.fetchTables(request));
+      const fetched = await this.callProvider(provider, request);
       const result: ProviderResult = ProviderResultSchema.parse(fetched);
       return { result, errorMessage: undefined, isFallbackBlocked: false };
     } catch (error) {
@@ -680,6 +679,15 @@ export class LoaderService implements LoaderPort {
         isFallbackBlocked: error instanceof CvmFailureError,
       };
     }
+  }
+
+  private callProvider(provider: ProviderPort, request: ProviderRequest): Promise<ProviderResult> {
+    // Why: a heavy provider holds its own slot of the heavy queue inside the call (ADR 0059); a load slot around it would be held while it waits, and a light load behind it would wait too (ADR 0059).
+    if (provider.isHeavy === true) {
+      return provider.fetchTables(request);
+    }
+    // Why: only the provider call takes a slot; a load that waits for another load (fundamentals that fall back to the statements) releases its slot first, so the queue cannot deadlock.
+    return this.workQueue.run(() => provider.fetchTables(request));
   }
 
   private writeInTransaction(

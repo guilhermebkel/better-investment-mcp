@@ -56,6 +56,8 @@ export class YfinanceAdapter<Category extends "quotes" | "dividends"> implements
   readonly vendor = YfinanceAdapter.VENDOR;
   readonly markets = YfinanceAdapter.MARKETS;
   readonly assetTypes = YfinanceAdapter.ASSET_TYPES;
+  // Why: the library call takes a slot of the heavy queue itself (ADR 0059), so the loader must not hold a load slot around it (ADR 0059).
+  readonly isHeavy = true;
 
   private readonly workQueue: WorkQueuePort;
   private readonly run: (symbol: string) => Promise<string>;
