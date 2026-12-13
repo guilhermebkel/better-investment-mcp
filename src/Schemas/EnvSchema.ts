@@ -15,6 +15,9 @@ const LogLevelSchema = OptionalTextSchema.pipe(
 // Why: the background threshold is the time a query waits for a load before it answers with the rows already stored.
 export const DEFAULT_BACKGROUND_AFTER_SECONDS = 10;
 
+// Why: the loads of all the queries share one queue (ADR 0058); four is the number of provider calls that run at once.
+export const DEFAULT_LOAD_CONCURRENCY = 4;
+
 export const DEFAULT_HTTP_HOST = "127.0.0.1";
 export const DEFAULT_HTTP_PORT = 3100;
 const MIN_HTTP_TOKEN_LENGTH = 8;
@@ -66,6 +69,7 @@ export const RawEnvSchema: z.ZodType<Env> = z.object({
   INVESTMENT_MCP_CACHE_DIR: OptionalTextSchema,
   INVESTMENT_MCP_CACHE_TTL_SECONDS: parsePositiveInteger("INVESTMENT_MCP_CACHE_TTL_SECONDS", DEFAULT_CACHE_TTL_SECONDS),
   INVESTMENT_MCP_BACKGROUND_AFTER_SECONDS: parsePositiveInteger("INVESTMENT_MCP_BACKGROUND_AFTER_SECONDS", DEFAULT_BACKGROUND_AFTER_SECONDS),
+  INVESTMENT_MCP_LOAD_CONCURRENCY: parsePositiveInteger("INVESTMENT_MCP_LOAD_CONCURRENCY", DEFAULT_LOAD_CONCURRENCY),
   INVESTMENT_MCP_PYTHON: OptionalTextSchema,
   INVESTMENT_MCP_OCRMYPDF: OptionalTextSchema,
   INVESTMENT_MCP_QUOTES_PROVIDER: OptionalTextSchema,

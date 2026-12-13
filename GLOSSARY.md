@@ -181,3 +181,7 @@ _Avoid_: job, task
 
 **Load id**:
 The id of a load in this server process, given by `query_sql` while the load runs in the background. It is kept only while the process runs; a load that was running at a restart is closed as interrupted in `load_runs`.
+
+**Load queue**:
+The one queue all loads of the process share: at most `INVESTMENT_MCP_LOAD_CONCURRENCY` (4 by default) provider calls run at once, across all queries. A slot is held only around one provider call, or one document download and its extraction. Rule in `docs/adr/0058-loads-share-one-queue.md`.
+_Avoid_: pool, semaphore

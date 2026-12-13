@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CallbackAdapter } from "@/Adapters/Callback/CallbackAdapter.ts";
 import type { Env } from "@/Protocols/EnvProtocol.ts";
-import { DEFAULT_BACKGROUND_AFTER_SECONDS } from "@/Schemas/EnvSchema.ts";
+import { DEFAULT_BACKGROUND_AFTER_SECONDS, DEFAULT_LOAD_CONCURRENCY } from "@/Schemas/EnvSchema.ts";
 import { StoreColumnRowsSchema } from "@/Schemas/GetGuideSchema.ts";
 import { LoadJobService } from "@/Services/LoadJobService.ts";
 import { LoaderService } from "@/Services/LoaderService.ts";
@@ -10,6 +10,7 @@ import { StoreGuideService } from "@/Services/StoreGuideService.ts";
 import { SqlGuardService } from "@/Services/SqlGuardService.ts";
 import { StoreService } from "@/Services/StoreService.ts";
 import { VendorCatalogService } from "@/Services/VendorCatalogService.ts";
+import { WorkQueueService } from "@/Services/WorkQueueService.ts";
 import { McpServerSurface } from "@/Surfaces/McpServerSurface.ts";
 
 const MS_PER_SECOND = 1000;
@@ -24,7 +25,9 @@ export class McpRuntimeSurface {
     const store = await StoreService.open(env);
     const vendors = VendorCatalogService.buildRuntime(env);
     const registry = new ProviderRegistryService(env, vendors.catalog);
-    const loader = new LoaderService(store, registry);
+    // Why: one queue for every load of the process, so the limit holds across the queries that run at once (ADR 0058).
+    const workQueue = new WorkQueueService(env.INVESTMENT_MCP_LOAD_CONCURRENCY ?? DEFAULT_LOAD_CONCURRENCY);
+    const loader = new LoaderService(store, registry, workQueue);
     const jobs = new LoadJobService(loader);
     const backgroundAfterSeconds = env.INVESTMENT_MCP_BACKGROUND_AFTER_SECONDS ?? DEFAULT_BACKGROUND_AFTER_SECONDS;
     const dependencies = {

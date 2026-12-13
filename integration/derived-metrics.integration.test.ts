@@ -1,3 +1,5 @@
+import { DEFAULT_LOAD_CONCURRENCY } from "@/Schemas/EnvSchema.ts";
+import { WorkQueueService } from "@/Services/WorkQueueService.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -61,7 +63,8 @@ describe("derived debt and cash against the statement lines of WEGE3", () => {
     store = await StoreService.open(env);
     const vendors = VendorCatalogService.buildRuntime(env);
     closeVendors = vendors.close;
-    loader = new LoaderService(store, new ProviderRegistryService(env, vendors.catalog));
+    const registry = new ProviderRegistryService(env, vendors.catalog);
+    loader = new LoaderService(store, registry, new WorkQueueService(DEFAULT_LOAD_CONCURRENCY));
   }, TIMEOUT_MS);
 
   afterEach(async () => {

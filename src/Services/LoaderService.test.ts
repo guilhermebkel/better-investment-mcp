@@ -1,3 +1,5 @@
+import { DEFAULT_LOAD_CONCURRENCY } from "@/Schemas/EnvSchema.ts";
+import { WorkQueueService } from "@/Services/WorkQueueService.ts";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +15,7 @@ import { ProviderRegistryService } from "@/Services/ProviderRegistryService.ts";
 import { StoreService } from "@/Services/StoreService.ts";
 import { FakeProvider } from "@/Testing/FakeProvider.ts";
 import type { DocumentProvider } from "@/Protocols/DocumentProviderProtocol.ts";
+import type { WorkQueuePort } from "@/Protocols/WorkQueueProtocol.ts";
 const START_MS = Date.parse("2026-11-08T12:00:00Z");
 const TTL_SECONDS = 60;
 const TEMP_PREFIX = join(tmpdir(), "loader-test-");
@@ -106,6 +109,14 @@ const buildStatementRow = (periodStart: string, periodEnd: string): ProviderRow 
   version: 1,
 });
 
+// Why: a load reads the store before it calls a provider, and those reads finish on later turns of the event loop; a few turns let every load that can start do so before a test checks the count.
+const SETTLE_TURNS = 20;
+const waitForLoads = async (): Promise<void> => {
+  for (let turn = 0; turn < SETTLE_TURNS; turn += 1) {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+};
+
 const readStoredPeriodEnds = async (store: StoreService): Promise<string[]> => {
   const rows = await store.writer.readRows(`SELECT CAST(reference_time_end AS VARCHAR) AS periodEnd FROM ${CVM_STATEMENTS_TABLE} ORDER BY reference_time_end`);
   return rows.map((row) => String(row.periodEnd));
@@ -192,7 +203,7 @@ describe("LoaderService.ensure()", () => {
       rmSync(directory, { recursive: true, force: true });
     });
 
-    const buildLoader = (): LoaderService => {
+    const buildLoader = (workQueue: WorkQueuePort = new WorkQueueService(DEFAULT_LOAD_CONCURRENCY)): LoaderService => {
       const catalog = {
         ...ProviderRegistryService.buildEmptyCatalog(),
         fundamentals: { statusinvest: statusInvest },
@@ -204,8 +215,16 @@ describe("LoaderService.ensure()", () => {
         INVESTMENT_MCP_FUNDAMENTALS_PROVIDER: "BR:statusinvest",
         INVESTMENT_MCP_STATEMENTS_PROVIDER: "BR:cvm",
       }, catalog);
-      return new LoaderService(store, registry, () => Promise.resolve(), () => new Date(START_MS));
+      return new LoaderService(store, registry, workQueue, () => Promise.resolve(), () => new Date(START_MS));
     };
+
+    it("does not wait for its own slot when it falls back to the statements, with one slot in the queue", async () => {
+      // Why: a fundamental holds the slot only while StatusInvest is asked; the statements it needs take the same slot after it, so a slot kept across both would never free.
+      const [entry] = await buildLoader(new WorkQueueService(1)).ensure([FUNDAMENTALS_REQUIREMENT]);
+
+      expect(entry).toMatchObject({ status: "loaded", isDerivedFromCvm: true });
+      expect(cvm.calls).toBe(1);
+    });
 
     const readFundamentals = (): Promise<Record<string, unknown>[]> => store.writer.readRows(
       "SELECT metric, value, unit FROM asset_metrics WHERE asset_id = ? AND metric LIKE 'fundamental.%' ORDER BY metric",
@@ -353,7 +372,7 @@ describe("LoaderService.ensure()", () => {
   const buildLoader = (setting: string): LoaderService => new LoaderService(store, new ProviderRegistryService(
     { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_TTL_SECONDS: TTL_SECONDS, INVESTMENT_MCP_QUOTES_PROVIDER: setting },
     { ...ProviderRegistryService.buildEmptyCatalog(), quotes: { primary, fallback } },
-  ), undefined, () => new Date(nowMs));
+  ), new WorkQueueService(DEFAULT_LOAD_CONCURRENCY), undefined, () => new Date(nowMs));
 
   const readStoredCloses = async (): Promise<number[]> => (await store.writer.readRows("SELECT close FROM asset_quotes ORDER BY reference_time_start")).map((row) => Number(row.close));
 
@@ -527,7 +546,7 @@ describe("LoaderService.ensure()", () => {
       return new LoaderService(store, new ProviderRegistryService(
         { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_TTL_SECONDS: TTL_SECONDS, INVESTMENT_MCP_TREASURY_PROVIDER: TREASURY_SETTING },
         { ...ProviderRegistryService.buildEmptyCatalog(), treasury: { tesouro: treasury } },
-      ));
+      ), new WorkQueueService(DEFAULT_LOAD_CONCURRENCY));
     };
     const readStoredAssets = async (): Promise<string[]> => {
       const rows = await store.writer.readRows("SELECT DISTINCT asset_id AS assetId FROM asset_metrics ORDER BY assetId");
@@ -598,7 +617,7 @@ describe("LoaderService.ensure()", () => {
       };
     });
 
-    const buildLoader = (): LoaderService => {
+    const buildLoader = (workQueue: WorkQueuePort = new WorkQueueService(DEFAULT_LOAD_CONCURRENCY)): LoaderService => {
       const filingsProvider = new FakeProvider({
         category: "filings",
         vendor: "cvm",
@@ -633,11 +652,50 @@ describe("LoaderService.ensure()", () => {
         },
       );
       // Why: the index is a separate test; these tests count the rebuilds without the full-text extension.
-      return new LoaderService(store, registry, () => {
+      return new LoaderService(store, registry, workQueue, () => {
         rebuildCalls += 1;
         return Promise.resolve();
       });
     };
+
+    describe("when the queue has one slot and a document has three filings", () => {
+      it("downloads one filing at a time, and loads all three", async () => {
+        fileRows = [
+          buildFilingRow("f-first", "material_fact", "https://www.rad.cvm.gov.br/ENET/first"),
+          buildFilingRow("f-second", "material_fact", "https://www.rad.cvm.gov.br/ENET/second"),
+          buildFilingRow("f-third", "material_fact", "https://www.rad.cvm.gov.br/ENET/third"),
+        ];
+        let openGate: () => void = () => undefined;
+        const gate = new Promise<void>((resolve) => {
+          openGate = resolve;
+        });
+        let started = 0;
+        let inFlight = 0;
+        let maxInFlight = 0;
+        documents.fetchDocument = async (url: string) => {
+          documents.requested.push(url);
+          started += 1;
+          inFlight += 1;
+          maxInFlight = Math.max(maxInFlight, inFlight);
+          await gate;
+          inFlight -= 1;
+          return documentBytes();
+        };
+
+        const loading = buildLoader(new WorkQueueService(1)).ensure([PETR4_FILING]);
+        await vi.waitFor(() => {
+          expect(started).toBe(1);
+        });
+        await waitForLoads();
+        expect(started).toBe(1);
+        openGate();
+        const entries = await loading;
+
+        expect(entries.map((entry) => entry.status)).toStrictEqual(["loaded", "loaded", "loaded"]);
+        expect(maxInFlight).toBe(1);
+        expect(started).toBe(3);
+      });
+    });
 
     const readChunks = async (): Promise<StoredChunk[]> => {
       const rows = await store.writer.readRows("SELECT seq, page, section, text, filing_id FROM asset_filing_chunks ORDER BY filing_id, seq");
@@ -773,7 +831,7 @@ describe("LoaderService.ensure()", () => {
             filings: { cvm: new FakeProvider({ category: "filings", vendor: "cvm", markets: ["BR"], assetTypes: ["stock"], respond: () => Promise.resolve({ source: "cvm", tables: { asset_filings: fileRows } }) }) },
             documents: { cvm: documents },
           },
-        ), () => Promise.reject(new Error("the full-text extension cannot be installed")));
+        ), new WorkQueueService(DEFAULT_LOAD_CONCURRENCY), () => Promise.reject(new Error("the full-text extension cannot be installed")));
 
         const [entry] = await registryLoader.ensure([PETR4_FILING]);
 
@@ -828,7 +886,8 @@ describe("LoaderService.ensure()", () => {
       const statements = { primary, fallback } as VendorToProvider<typeof primary>;
       const catalog = { ...ProviderRegistryService.buildEmptyCatalog(), statements };
       const registry = new ProviderRegistryService({ INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_TTL_SECONDS: TTL_SECONDS, INVESTMENT_MCP_STATEMENTS_PROVIDER: STATEMENT_SETTING }, catalog);
-      return new LoaderService(store, registry, () => Promise.resolve(), () => new Date(nowMs));
+      const workQueue = new WorkQueueService(DEFAULT_LOAD_CONCURRENCY);
+      return new LoaderService(store, registry, workQueue, () => Promise.resolve(), () => new Date(nowMs));
     };
 
     describe("when two periods of the same asset are loaded", () => {
@@ -1081,7 +1140,8 @@ describe("LoaderService.ensure()", () => {
       const statements = { primary: provider } as VendorToProvider<typeof provider>;
       const catalog = { ...ProviderRegistryService.buildEmptyCatalog(), statements };
       const registry = new ProviderRegistryService({ INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_TTL_SECONDS: TTL_SECONDS, INVESTMENT_MCP_STATEMENTS_PROVIDER: "BR:primary" }, catalog);
-      const loader = new LoaderService(store, registry, () => Promise.resolve(), () => new Date(START_MS));
+      const workQueue = new WorkQueueService(DEFAULT_LOAD_CONCURRENCY);
+      const loader = new LoaderService(store, registry, workQueue, () => Promise.resolve(), () => new Date(START_MS));
       await loader.ensure([buildStatementRequirement()]);
       expect(seen).toStrictEqual([{ market: BRAZIL, ticker: TICKER, assetType: STOCK, period: REQUEST_PERIOD }]);
       store.close();
@@ -1166,7 +1226,8 @@ describe("LoaderService.ensure()", () => {
           documents: { cvm: documents },
         },
       );
-      return new LoaderService(store, registry, () => Promise.resolve());
+      const workQueue = new WorkQueueService(DEFAULT_LOAD_CONCURRENCY);
+      return new LoaderService(store, registry, workQueue, () => Promise.resolve());
     };
 
     it("lists the FRE filings through the disclosures category, not the filings one, and loads the document (AC1)", async () => {
@@ -1202,6 +1263,99 @@ describe("LoaderService.ensure()", () => {
       expect(entry).toMatchObject({ status: "failed", error: "no filing of BR:PETR4 matches filing id f-missing" });
       expect(disclosureCalls).toHaveLength(1);
       expect(documentsRequested).toStrictEqual([]);
+    });
+  });
+
+  describe("when two queries load at the same time (the shared queue, ADR 0058)", () => {
+    const QUEUE_SLOTS = 2;
+    const QUERY_TICKERS_FIRST = ["PETR4", "VALE3"];
+    const QUERY_TICKERS_SECOND = ["ITUB4", "BBDC4"];
+    const quoteRequirement = (ticker: string): Requirement => ({ ...PETR4, ticker });
+    const quoteRowFor = (ticker: string): ProviderRow => ({
+      asset_id: `BR:stock:${ticker}`,
+      reference_time_start: QUOTE_DATE,
+      reference_time_end: QUOTE_DATE,
+      close: 31,
+    });
+
+    type CallTracker = {
+      started: number;
+      inFlight: number;
+      maxInFlight: number;
+    };
+
+    const buildGatedLoader = (workQueue: WorkQueuePort, tracker: CallTracker, gate: Promise<void>): LoaderService => {
+      const gatedQuotes = new FakeProvider({
+        category: "quotes",
+        vendor: "primary",
+        markets: ["BR"],
+        assetTypes: ["stock"],
+        respond: async (request): Promise<ProviderResult> => {
+          tracker.started += 1;
+          tracker.inFlight += 1;
+          tracker.maxInFlight = Math.max(tracker.maxInFlight, tracker.inFlight);
+          await gate;
+          tracker.inFlight -= 1;
+          return { source: "primary", tables: { asset_quotes: [quoteRowFor(request.ticker)] } };
+        },
+      });
+      const registry = new ProviderRegistryService(
+        { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_TTL_SECONDS: TTL_SECONDS, INVESTMENT_MCP_QUOTES_PROVIDER: PRIMARY_SETTING },
+        { ...ProviderRegistryService.buildEmptyCatalog(), quotes: { primary: gatedQuotes } },
+      );
+      return new LoaderService(store, registry, workQueue, () => Promise.resolve(), () => new Date(START_MS));
+    };
+
+    it("never calls a provider more times at once than the queue has slots, across both queries", async () => {
+      const tracker: CallTracker = { started: 0, inFlight: 0, maxInFlight: 0 };
+      let openGate: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => {
+        openGate = resolve;
+      });
+      const loader = buildGatedLoader(new WorkQueueService(QUEUE_SLOTS), tracker, gate);
+      const loading = Promise.all([
+        loader.ensure(QUERY_TICKERS_FIRST.map(quoteRequirement)),
+        loader.ensure(QUERY_TICKERS_SECOND.map(quoteRequirement)),
+      ]);
+
+      await vi.waitFor(() => {
+        expect(tracker.started).toBe(QUEUE_SLOTS);
+      });
+      await waitForLoads();
+      expect(tracker.started).toBe(QUEUE_SLOTS);
+      openGate();
+      const [first, second] = await loading;
+
+      expect(first.map((entry) => entry.status)).toStrictEqual(["loaded", "loaded"]);
+      expect(second.map((entry) => entry.status)).toStrictEqual(["loaded", "loaded"]);
+      expect(tracker.maxInFlight).toBe(QUEUE_SLOTS);
+      expect(tracker.started).toBe(QUERY_TICKERS_FIRST.length + QUERY_TICKERS_SECOND.length);
+    });
+
+    it("gives the slot back when a provider call fails, so the next load still runs", async () => {
+      const failingQuotes = new FakeProvider({
+        category: "quotes",
+        vendor: "primary",
+        markets: ["BR"],
+        assetTypes: ["stock"],
+        respond: (request): Promise<ProviderResult> => {
+          if (request.ticker === "PETR4") {
+            return Promise.reject(new Error("vendor is down"));
+          }
+          return Promise.resolve({ source: "primary", tables: { asset_quotes: [quoteRowFor(request.ticker)] } });
+        },
+      });
+      const registry = new ProviderRegistryService(
+        { INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_TTL_SECONDS: TTL_SECONDS, INVESTMENT_MCP_QUOTES_PROVIDER: PRIMARY_SETTING },
+        { ...ProviderRegistryService.buildEmptyCatalog(), quotes: { primary: failingQuotes } },
+      );
+      const workQueue = new WorkQueueService(1);
+      const loader = new LoaderService(store, registry, workQueue, () => Promise.resolve(), () => new Date(START_MS));
+
+      const entries = await loader.ensure([quoteRequirement("PETR4"), quoteRequirement("VALE3")]);
+
+      expect(entries.map((entry) => entry.status)).toStrictEqual(["failed", "loaded"]);
+      expect(entries[0]?.error).toContain("vendor is down");
     });
   });
 });

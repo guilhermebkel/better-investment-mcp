@@ -1,0 +1,35 @@
+# Loads share one queue
+
+Date: 2026-12-13.
+
+Status: accepted; implemented with this decision.
+
+Every query started its own loads, and a query with N assets or N filings started N provider calls at once. Two queries at the same time doubled that, and a document with many filings had no limit at all (`Promise.all` over the filings). The vendors, and the machine that runs the server, were hit by as many calls as the queries asked for.
+
+## Decision
+
+- One queue, `WorkQueueService` (`src/Services/WorkQueueService.ts`), wraps `p-queue` (MIT, Node 22 or later, pinned exactly). It is created once in `McpRuntimeSurface` and given to `LoaderService` through its constructor, so every load of the process shares it.
+- Its size is `INVESTMENT_MCP_LOAD_CONCURRENCY`: a positive integer, 4 by default. It is read in `EnvUtil` through `RawEnvSchema` like the other numbers of the environment.
+- A slot is taken only in the leaf: the call to a provider (`fetchTables`, in the loader's fetch of a load), and the download and extraction of one filing (`fetchDocument` with the text of the document). Nothing else takes a slot.
+- A load never holds a slot while it waits for another load. A fundamental that falls back to the CVM statements (ADR 0055) releases its slot after the StatusInvest call, and the statements take a slot of their own. With one slot the two still finish; a test proves it.
+- A task that throws releases its slot: a failed provider call does not block the queue.
+- The requirements of a query are no longer limited by `mapWithLimit`. The queue limits the calls below them, so the limit holds across queries, not only inside one. `ConcurrencyUtil` had no other user and is removed.
+- The writes to the cache keep their own queue (`writeQueue` in `LoaderService`), one writer connection, unchanged.
+
+## Why the slot is in the leaf
+
+A slot held around a whole load would wait for the loads it needs: with one slot, a load of fundamentals would hold it and wait for the statements that need the same slot. Holding it only around the call that leaves the process keeps every wait on a slot finite.
+
+## Consequences
+
+- The default of 4 is the number the server used before, now as the total across all queries. A query with many assets takes longer than before if other queries run at the same time.
+- A document with many filings downloads them as slots free, not all at once.
+- The heavy tools (OCR, table reading, yfinance) take their own queue; that is decided separately in ADR 0059.
+- A background load (ADR 0022) keeps running while it waits for a slot, so a query behind a long load answers with the rows stored, as before.
+
+## Alternatives
+
+- A limit per query: it does not stop two queries from doubling the calls.
+- A limit per vendor: the rules differ by vendor, and the first thing to protect is the machine that runs the server. A per-vendor limit can be added later on top of this queue.
+- A hand-written queue instead of `p-queue`: the library is small, tested, MIT and does one thing; a local one would need the same tests.
+- Holding a slot for a whole load: deadlocks as described above.

@@ -1,4 +1,4 @@
-import { DEFAULT_BACKGROUND_AFTER_SECONDS } from "@/Schemas/EnvSchema.ts";
+import { DEFAULT_BACKGROUND_AFTER_SECONDS, DEFAULT_LOAD_CONCURRENCY } from "@/Schemas/EnvSchema.ts";
 import { LoadJobService } from "@/Services/LoadJobService.ts";
 
 export const LIMITS_GUIDE = `# Limits guide
@@ -12,6 +12,7 @@ export const LIMITS_GUIDE = `# Limits guide
 
 - A query can start a load. When a load is still running, the answer gives the rows stored so far, the load id and a note that they may be incomplete.
 - A load that finishes within ${DEFAULT_BACKGROUND_AFTER_SECONDS} seconds answers at once. A longer load keeps running in the background (INVESTMENT_MCP_BACKGROUND_AFTER_SECONDS sets the time).
+- At most ${DEFAULT_LOAD_CONCURRENCY} vendor calls run at once for all queries together; the other loads wait their turn (INVESTMENT_MCP_LOAD_CONCURRENCY sets the number).
 - Run the same query again after ${LoadJobService.RETRY_AFTER_SECONDS} seconds, and repeat until the answer says no load is still running. Use only the answer that says so; answers received while a load ran may be incomplete.
 - A load that fails names the vendor and the cause, and the rows stored before stay in place.
 - The server does not retry a failed load in a loop: wait before you run the query again, and do not repeat it at once.

@@ -1,3 +1,5 @@
+import { DEFAULT_LOAD_CONCURRENCY } from "@/Schemas/EnvSchema.ts";
+import { WorkQueueService } from "@/Services/WorkQueueService.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -85,6 +87,7 @@ describe("FullTextIndexService.buildIndex()", () => {
     const buildLoader = (): LoaderService => new LoaderService(
       store,
       new ProviderRegistryService({ INVESTMENT_MCP_LOG_LEVEL: "error", INVESTMENT_MCP_CACHE_TTL_SECONDS: 60 }, ProviderRegistryService.buildEmptyCatalog()),
+      new WorkQueueService(DEFAULT_LOAD_CONCURRENCY),
     );
 
     it("says no document is stored when there is nothing to search, and builds nothing", async () => {

@@ -19,6 +19,7 @@ import type {
 } from "@/Protocols/LoaderProtocol.ts";
 import type { PeriodWindow } from "@/Protocols/PeriodProtocol.ts";
 import type { ProviderPort, ProviderRequest, ProviderRow, ProviderResult, ResolvedProviders } from "@/Protocols/ProviderProtocol.ts";
+import type { WorkQueuePort } from "@/Protocols/WorkQueueProtocol.ts";
 import { PeriodRowsSchema } from "@/Schemas/CacheSchema.ts";
 import { ProviderResultSchema } from "@/Schemas/ProviderSchema.ts";
 import { ChunkService } from "@/Services/ChunkService.ts";
@@ -32,7 +33,6 @@ import { AssetIdUtil } from "@/Utils/AssetIdUtil.ts";
 import type { ProviderRegistryService } from "@/Services/ProviderRegistryService.ts";
 import { SqlGuardService } from "@/Services/SqlGuardService.ts";
 import type { StoreService } from "@/Services/StoreService.ts";
-import { ConcurrencyUtil } from "@/Utils/ConcurrencyUtil.ts";
 import { DisclosureTypeUtil } from "@/Utils/DisclosureTypeUtil.ts";
 import { LogUtil } from "@/Utils/LogUtil.ts";
 
@@ -42,7 +42,6 @@ const MS_PER_MINUTE = 60_000;
 const FAILURE_WINDOW_MINUTES = 60;
 
 export class LoaderService implements LoaderPort {
-  static readonly MAX_PARALLEL_LOADS = 4;
   // Why: the source a fundamental computed from the CVM statements is recorded under in cache_runs (ADR 0020, ADR 0055); the rows carry the unit derived_from_cvm.
   static readonly CVM_DERIVED_SOURCE = "cvm-derived";
   // Why: a source that keeps failing (StatusInvest answers 403 to this server) is not asked again on every query; after this many failures in the window the load is refused until the window has passed.
@@ -55,6 +54,7 @@ export class LoaderService implements LoaderPort {
 
   private readonly store: StoreService;
   private readonly registry: ProviderRegistryService;
+  private readonly workQueue: WorkQueuePort;
   private readonly rebuildIndex: (writer: DatabasePort) => Promise<void>;
   private readonly clock: () => Date;
   private writeQueue: Promise<unknown> = Promise.resolve();
@@ -62,11 +62,14 @@ export class LoaderService implements LoaderPort {
   constructor(
     store: StoreService,
     registry: ProviderRegistryService,
+    workQueue: WorkQueuePort,
     rebuildIndex: (writer: DatabasePort) => Promise<void> = (writer) => FullTextIndexService.buildIndex(writer),
     clock: () => Date = () => new Date(),
   ) {
     this.store = store;
     this.registry = registry;
+    // Why: one queue is shared by every load of the process (ADR 0058); a slot is taken only around a provider call, never around a load that waits for another one.
+    this.workQueue = workQueue;
     // Why: the index build is a parameter so unit tests run without the full-text extension; the default installs it.
     this.rebuildIndex = rebuildIndex;
     // Why: the clock is a parameter, so the default period and the expiry of a load are the same in every test that sets it.
@@ -94,10 +97,9 @@ export class LoaderService implements LoaderPort {
     const otherRequirements = requirements.filter((requirement) => requirement.category !== "documents");
     const ensureOne = (requirement: Requirement): Promise<LoadedEntry> => this.ensureOne(requirement);
     const ensureDocuments = (requirement: Requirement): Promise<LoadedEntry[]> => this.ensureDocuments(requirement);
-    const limit = LoaderService.MAX_PARALLEL_LOADS;
-    const direct = await ConcurrencyUtil.mapWithLimit(LoaderService.dedupe(otherRequirements), limit, ensureOne);
-    const documentUnique = LoaderService.dedupe(documentRequirements);
-    const documents = await ConcurrencyUtil.mapWithLimit(documentUnique, limit, ensureDocuments);
+    // Why: the requirements are not limited here; the provider calls inside them wait for a slot of the shared queue, so the limit holds across queries too.
+    const direct = await Promise.all(LoaderService.dedupe(otherRequirements).map(ensureOne));
+    const documents = await Promise.all(LoaderService.dedupe(documentRequirements).map(ensureDocuments));
     return [...direct, ...documents.flat()];
   }
 
@@ -333,7 +335,7 @@ export class LoaderService implements LoaderPort {
 
   private async loadDocument(filing: FilingRow): Promise<CacheLoadResult> {
     const { cache } = this.store;
-    const download = await LoaderService.fetchAndSplit(this.registry, filing);
+    const download = await this.fetchAndSplit(filing);
     const runId = await cache.startRun({
       category: "filings",
       assetId: AssetIdUtil.build({ market: filing.market, assetType: filing.asset_type, code: filing.ticker }),
@@ -363,21 +365,25 @@ export class LoaderService implements LoaderPort {
     }
   }
 
-  private static async fetchAndSplit(registry: ProviderRegistryService, filing: FilingRow): Promise<DownloadOutcome> {
+  private async fetchAndSplit(filing: FilingRow): Promise<DownloadOutcome> {
     try {
       if (filing.url === null || filing.url === "") {
         throw new Error(`the CVM file gives no link for this ${filing.filing_type} filing, so its document cannot be read`);
       }
-      const provider: DocumentProvider = registry.resolveDocument(filing.market, filing.asset_type);
+      const provider: DocumentProvider = this.registry.resolveDocument(filing.market, filing.asset_type);
+      const url: string = filing.url;
+      // Why: the download and the extraction of one filing hold one slot of the queue, so the number of filings read at once is the limit too.
+      const extracted = await this.workQueue.run(async () => {
+        const fetched = await provider.fetchDocument(url);
+        return { bytes: fetched, document: await DocumentTextService.extract(fetched) };
+      });
       // Why: nothing is written before the download, the size check and the extraction have all succeeded, so a refused document leaves the store as it was.
-      const bytes = await provider.fetchDocument(filing.url);
-      const hash = createHash("sha256").update(bytes).digest("hex");
-      const extracted = await DocumentTextService.extract(bytes);
+      const hash = createHash("sha256").update(extracted.bytes).digest("hex");
       return {
         hash,
-        chunks: ChunkService.split(extracted.segments),
-        pagesWithoutText: extracted.pagesWithoutText,
-        skippedAttachments: extracted.skippedAttachments,
+        chunks: ChunkService.split(extracted.document.segments),
+        pagesWithoutText: extracted.document.pagesWithoutText,
+        skippedAttachments: extracted.document.skippedAttachments,
       };
     } catch (error) {
       return { hash: "", chunks: [], pagesWithoutText: 0, errorMessage: LoaderService.describe(error) };
@@ -479,14 +485,14 @@ export class LoaderService implements LoaderPort {
       assetType: requirement.assetType,
       ...(window === undefined ? {} : { period: window }),
     };
-    const primaryAttempt = await LoaderService.fetchOnce(resolved.primary, request);
+    const primaryAttempt = await this.fetchOnce(resolved.primary, request);
     const fallback = resolved.fallback;
     // Why: a CVM failure is reported as it is and never replaced by another source (issue #28, P3, AC7); only a failure of another vendor may fall back.
     const isFallbackAllowed = !primaryAttempt.isFallbackBlocked && fallback !== undefined;
     if (primaryAttempt.result !== undefined || !isFallbackAllowed) {
       return { ...primaryAttempt, vendor: resolved.primary.vendor, isFallback: false };
     }
-    const fallbackAttempt = await LoaderService.fetchOnce(fallback, request);
+    const fallbackAttempt = await this.fetchOnce(fallback, request);
     return { ...fallbackAttempt, vendor: fallback.vendor, isFallback: true };
   }
 
@@ -583,9 +589,11 @@ export class LoaderService implements LoaderPort {
     return result.errorMessage;
   }
 
-  private static async fetchOnce(provider: ProviderPort, request: ProviderRequest): Promise<FetchAttempt> {
+  private async fetchOnce(provider: ProviderPort, request: ProviderRequest): Promise<FetchAttempt> {
     try {
-      const result: ProviderResult = ProviderResultSchema.parse(await provider.fetchTables(request));
+      // Why: only the provider call takes a slot; a load that waits for another load (fundamentals that fall back to the statements) releases its slot first, so the queue cannot deadlock.
+      const fetched = await this.workQueue.run(() => provider.fetchTables(request));
+      const result: ProviderResult = ProviderResultSchema.parse(fetched);
       return { result, errorMessage: undefined, isFallbackBlocked: false };
     } catch (error) {
       // Why: the class of the error is named with its message, so a failure of a CVM load says what kind of failure it was (ADR 0015).

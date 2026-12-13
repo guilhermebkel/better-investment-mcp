@@ -1,3 +1,5 @@
+import { DEFAULT_LOAD_CONCURRENCY } from "@/Schemas/EnvSchema.ts";
+import { WorkQueueService } from "@/Services/WorkQueueService.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -74,7 +76,8 @@ describe("the fundamentals of WEGE3 for 2024 when StatusInvest refuses", () => {
     const store = await StoreService.open(fullEnv);
     const vendors = VendorCatalogService.buildRuntime(fullEnv);
     const catalog = catalogOverride === undefined ? vendors.catalog : catalogOverride(vendors.catalog);
-    const loader = new LoaderService(store, new ProviderRegistryService(fullEnv, catalog as typeof vendors.catalog));
+    const registry = new ProviderRegistryService(fullEnv, catalog as typeof vendors.catalog);
+    const loader = new LoaderService(store, registry, new WorkQueueService(DEFAULT_LOAD_CONCURRENCY));
     return { store, loader, close: vendors.close };
   };
 

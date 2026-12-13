@@ -1,3 +1,5 @@
+import { DEFAULT_LOAD_CONCURRENCY } from "@/Schemas/EnvSchema.ts";
+import { WorkQueueService } from "@/Services/WorkQueueService.ts";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -67,7 +69,7 @@ describe("QuerySqlOperation.execute()", () => {
     );
     operation = new QuerySqlOperation({
       guard: new SqlGuardService(store.writer),
-      loader: new LoaderService(store, registry),
+      loader: new LoaderService(store, registry, new WorkQueueService(DEFAULT_LOAD_CONCURRENCY)),
       openReader: () => store.openReader(),
     });
   });
@@ -162,7 +164,7 @@ describe("QuerySqlOperation.execute()", () => {
       );
       const bigOperation = new QuerySqlOperation({
         guard: new SqlGuardService(store.writer),
-        loader: new LoaderService(store, registry),
+        loader: new LoaderService(store, registry, new WorkQueueService(DEFAULT_LOAD_CONCURRENCY)),
         openReader: () => store.openReader(),
       });
 
@@ -200,7 +202,7 @@ describe("QuerySqlOperation.execute()", () => {
       );
       const operation = new QuerySqlOperation({
         guard: new SqlGuardService(store.writer),
-        loader: new LoaderService(store, registry),
+        loader: new LoaderService(store, registry, new WorkQueueService(DEFAULT_LOAD_CONCURRENCY)),
         openReader: () => store.openReader(),
       });
 
@@ -251,7 +253,12 @@ describe("QuerySqlOperation.execute()", () => {
       );
       operation = new QuerySqlOperation({
         guard: new SqlGuardService(store.writer),
-        loader: new LoaderService(store, registry, () => Promise.resolve()),
+        loader: new LoaderService(
+          store,
+          registry,
+          new WorkQueueService(DEFAULT_LOAD_CONCURRENCY),
+          () => Promise.resolve(),
+        ),
         openReader: () => store.openReader(),
       });
     });
